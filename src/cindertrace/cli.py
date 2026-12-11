@@ -128,10 +128,49 @@ def _engine(name: str, args: argparse.Namespace):
     if name == "adx":
         from .engine.azure import KustoEngine
 
-        if not (args.cluster and args.database):
-            raise SystemExit("--cluster and --database are required for the adx engine")
-        return KustoEngine(args.cluster, args.database, credential, validate=False)
+        import os
+
+        cluster = args.cluster or os.environ.get("CINDERTRACE_ADX_CLUSTER")
+        database = args.database or os.environ.get("CINDERTRACE_ADX_DATABASE")
+        if not (cluster and database):
+            raise SystemExit("--cluster/--database (or CINDERTRACE_ADX_CLUSTER/_DATABASE) are required for adx")
+        return KustoEngine(cluster, database, credential)
     raise SystemExit(f"Unknown engine {name!r}")
+
+
+def _adx(args: argparse.Namespace) -> int:
+    import datetime as _dt
+    import os
+
+    from .engine.kusto_loader import KustoLoader
+
+    cluster = args.cluster or os.environ.get("CINDERTRACE_ADX_CLUSTER")
+    database = args.database or os.environ.get("CINDERTRACE_ADX_DATABASE")
+    if not cluster or not database:
+        raise SystemExit("Need --cluster/--database or CINDERTRACE_ADX_CLUSTER/CINDERTRACE_ADX_DATABASE")
+    loader = KustoLoader(cluster, database, _credential(args))
+    if args.adx_cmd == "tables":
+        for name in loader.own_tables():
+            Terminal.write(name)
+        return 0
+    if args.adx_cmd == "drop":
+        dropped = loader.drop_all()
+        Terminal.write(f"Dropped {len(dropped)} table(s): {', '.join(dropped) or '-'}")
+        return 0
+    from .lab import LabStore, plant_bruteforce, plant_phishing_attachment
+
+    now = _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
+    store = LabStore.fake(rows=args.rows, seed=args.seed, days=args.days, now=now)
+    for scenario in args.scenario or []:
+        planted = plant_phishing_attachment(store) if scenario == "phishing" else plant_bruteforce(store)
+        Terminal.write(str(planted), dim=True)
+    Terminal.write(f"Uploading to {cluster} / {database} (folder 'cindertrace')...")
+    counts = loader.upload_store(store, args.tables or None,
+                                 progress=lambda name, n: Terminal.write(f"  {name:28} {n:>6} rows"))
+    Terminal.write(f"Done: {sum(counts.values())} rows in {len(counts)} tables. Try:\n"
+                   f"  cindertrace run bruteforce --engine adx --cluster {cluster} --database {database}",
+                   color="Green")
+    return 0
 
 
 def _add_auth_args(sp: argparse.ArgumentParser) -> None:
@@ -213,6 +252,22 @@ def main(argv: list[str] | None = None) -> int:
     _add_auth_args(s_login)
     sub.add_parser("logout", help="delete cached sign-in tokens")
 
+    s_adx = sub.add_parser("adx", help="upload lab data to an Azure Data Explorer test database")
+    adx_sub = s_adx.add_subparsers(dest="adx_cmd", required=True)
+    for name, help_ in (("upload", "generate a lab (timestamps relative to now) and upload it as tables"),
+                        ("tables", "list the tables cindertrace uploaded"),
+                        ("drop", "drop every table cindertrace uploaded (nothing else)")):
+        sp = adx_sub.add_parser(name, help=help_)
+        sp.add_argument("--cluster", default=None, help="default: $CINDERTRACE_ADX_CLUSTER")
+        sp.add_argument("--database", default=None, help="default: $CINDERTRACE_ADX_DATABASE")
+        _add_auth_args(sp)
+        if name == "upload":
+            sp.add_argument("--rows", type=int, default=1000)
+            sp.add_argument("--seed", type=int, default=7)
+            sp.add_argument("--days", type=int, default=5)
+            sp.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"])
+            sp.add_argument("--tables", nargs="*", help="only these tables")
+
     s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
     s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
     s_csv.add_argument("file")
@@ -257,6 +312,9 @@ def main(argv: list[str] | None = None) -> int:
         TokenCache().remove()
         Terminal.write("Cached sign-in tokens deleted.")
         return 0
+
+    if args.cmd == "adx":
+        return _adx(args)
 
     if args.cmd == "csv":
         from .lab.csvmap import CsvMapping

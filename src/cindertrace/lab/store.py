@@ -389,8 +389,11 @@ class _OverlayStore(LabStore):
 def _coerce(value: Any, kql_type: KqlType | None) -> Any:
     if isinstance(value, _dt.datetime) and value.tzinfo is None:
         value = value.replace(tzinfo=_dt.timezone.utc)
-    if kql_type is KqlType.string and value is not None and not isinstance(value, str):
-        return value if isinstance(value, (list, dict)) else str(value)
+    if kql_type is KqlType.string:
+        if value is None:
+            return ""  # Kusto strings are never null; empty is the null value
+        if not isinstance(value, str):
+            return value if isinstance(value, (list, dict)) else str(value)
     return coerce_value(value, kql_type)
 
 

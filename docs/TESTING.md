@@ -6,6 +6,7 @@ Three stages, each building on the last. All of it uses only read-only queries.
 |---|---|---|
 | 0. Offline | nothing | `pytest` |
 | 1. Azure Data Explorer | app registration + free cluster | `pytest tests/integration -m adx -v` |
+| 1b. Hunts on fake data in Azure | the same, plus permission to write | `CINDERTRACE_ADX_ALLOW_WRITE=1 pytest tests/integration -m adx -k hunts -v` |
 | 2. Live tenant | app registration + Defender access | `CINDERTRACE_DEFENDER=1 pytest tests/integration -m tenant -v -s` |
 
 ## Stage 0: offline
@@ -85,6 +86,35 @@ tests), or the difference is acceptable (then adjust the case). Add new cases to
 whenever you write a hunt that relies on an unusual function.
 
 The free cluster's terms say not to put personal data in it; these tests only send made-up rows.
+
+## Stage 1b: fake Defender data in Azure
+
+Upload the lab's made-up Defender tables, planted attacks included, into your free database as real
+tables. Then hunts and your own KQL run on real Kusto against data you know the answers to.
+
+```bash
+cindertrace adx upload --scenario phishing --scenario bruteforce      # ~1000 rows a table, last 5 days
+cindertrace run bruteforce --engine adx                                # cluster/database from env
+cindertrace adx tables                                                 # what cindertrace uploaded
+cindertrace adx drop                                                   # remove them all
+```
+
+Timestamps are generated relative to now, so `ago()` lookbacks work. Run `upload` again whenever
+you want fresh data; it replaces the earlier tables. The tables also show up in the Data Explorer
+web UI under the **cindertrace** folder, where you can write KQL by hand.
+
+**Every hunt, both engines.** This test uploads a seeded data set, runs every built-in hunt on the
+cluster and in the lab on the same data, and compares the results:
+
+```bash
+CINDERTRACE_ADX_ALLOW_WRITE=1 pytest tests/integration -m adx -k hunts -v
+```
+
+**What it can write.** Uploading is separate from the query engines, which still refuse every
+control command. The uploader creates and drops tables only in its own `cindertrace` folder: it
+refuses to overwrite or drop a table that lives anywhere else, so a table of yours with the same
+name (say `DeviceLogonEvents`) is left alone and the upload stops with an error. Use a database
+that only holds test data.
 
 ## Stage 2: live tenant (Defender XDR)
 

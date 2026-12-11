@@ -353,6 +353,8 @@ cindertrace lab office_spawning_shell --scenario phishing --save lab/
 cindertrace lab my_hunts.py:suspicious --load lab/ --check DeviceName=ws-1,ws-2 --csv hits.csv
 cindertrace run bruteforce --engine defender --timespan 7d --tenant-id <id>
 cindertrace schema tables | pull | gen
+cindertrace adx upload --scenario phishing            # fake Defender data into your test database
+cindertrace adx tables | drop
 ```
 
 `python -m cindertrace ...` works too.

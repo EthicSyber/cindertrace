@@ -668,9 +668,9 @@ class _Run:
             rename[name] = new
 
         def combine(lrow: dict[str, Any] | None, rrow: dict[str, Any] | None) -> dict[str, Any]:
-            out = {c: (lrow.get(c) if lrow else None) for c in left.columns}
+            out = {c: (lrow.get(c) if lrow else _empty(left.columns[c])) for c in left.columns}
             for name, new in rename.items():
-                out[new] = rrow.get(name) if rrow else None
+                out[new] = rrow.get(name) if rrow else _empty(right.columns[name])
             if is_lookup and lrow is None and rrow is not None:
                 for k in op.keys:
                     out[k.left] = rrow.get(k.right)
@@ -716,7 +716,7 @@ class _Run:
         for i, fr in enumerate(frames):
             src_name = fr.name or f"union_arg{i}"
             for r in fr.rows:
-                row = {c: r.get(c) for c in cols}
+                row = {c: (r[c] if c in r else _empty(cols[c])) for c in cols}
                 if withsource:
                     row[withsource] = src_name
                 rows.append(row)
@@ -1262,6 +1262,11 @@ def _normalize(value: Any, kql_type: KqlType | None = None) -> Any:
     if value is None and kql_type is KqlType.string:
         return ""
     return value
+
+
+def _empty(kql_type: Any) -> Any:
+    """What a missing cell holds: "" for strings (Kusto has no null strings), null otherwise."""
+    return "" if kql_type is KqlType.string else None
 
 
 def _truthy(value: Any) -> bool:

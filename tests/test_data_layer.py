@@ -92,7 +92,7 @@ def test_sqlite_roundtrip_types_and_persistence(tmp_path):
         assert again.rows("T") == mem.rows("T")  # every type survives the trip through SQLite
         row = again.rows("T")[0]
         assert row["Timestamp"] == T0 and row["Admin"] is True and row["Gap"] == dt.timedelta(minutes=5)
-        assert again.rows("T")[1]["Extra"] == [1, 2] and again.rows("T")[3]["Host"] is None
+        assert again.rows("T")[1]["Extra"] == [1, 2] and again.rows("T")[3]["Host"] == ""  # strings are never null in Kusto
 
 
 def test_fake_lab_in_sqlite_runs_hunts_identically():
@@ -154,7 +154,7 @@ def test_views_follow_the_data(stores):
     mem.insert("T", [{"Host": "new", "Admin": True}])
     assert engine.execute(Table("Admins") | count()).scalar() == 3
     joined = engine.execute(T | join(Table("Admins") | project(Host), on=Host, kind="leftsemi"))
-    assert sorted(joined.column("Host")) == ["new", "ws-1"]  # the null-host admin row never matches a join
+    assert sorted(joined.column("Host")) == ["", "new", "ws-1"]  # a missing host is "" and "" == "" joins, as in Kusto
     mem.create_view("Frame", Hearth({"Host": "string"}, [{"Host": "ws-1"}]))
     assert engine.execute(T | where(Host.in_(Table("Frame") | project(Host))) | count()).scalar() == 1
     mem.create_view("Loop", Table("Loop") | take(1))

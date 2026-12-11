@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `cindertrace adx upload / tables / drop`: put the lab's fake Defender data, planted attacks
+  included, into an Azure Data Explorer test database as real tables (only in its own `cindertrace` folder).
+- Integration test that runs every hunt on that data in Azure and in the lab and compares the answers.
+- The lab now treats a missing string as `""`, as Kusto does (strings are never null there).
+
 ## 0.1.0 (2026-12-11): first official version
 
 The start of cindertrace.
