@@ -170,3 +170,25 @@ def test_fake_data_is_deterministic_and_linked():
     assert {r["DeviceId"] for r in a.rows("DeviceLogonEvents")} <= device_ids
     message_ids = {r["NetworkMessageId"] for r in a.rows("EmailEvents")}
     assert {r["NetworkMessageId"] for r in a.rows("EmailAttachmentInfo")} <= message_ids
+
+
+def test_builtin_tables_use_a_relative_import_and_regenerate_identically():
+    import pathlib
+
+    import cindertrace.schema.defender as mod
+
+    source = pathlib.Path(mod.__file__).read_text()
+    assert "from ..table import Column, Table" in source
+    regenerated = SchemaRegistry.builtin("defender").to_python(table_import="..table")
+    body = lambda text: text.split("from ..table import Column, Table", 1)[1]  # noqa: E731
+    assert body(regenerated) == body(source)
+
+
+def test_second_copy_of_the_package_gets_a_clear_error():
+    from cindertrace.table import TableMeta as Real
+
+    FakeMeta = type("TableMeta", (type,), {})
+    stranger = FakeMeta("Stranger", (), {"__tablename__": "Stranger"})
+    assert not isinstance(stranger, Real)
+    with pytest.raises(KqlSchemaError, match="second copy of cindertrace"):
+        SchemaRegistry([stranger])

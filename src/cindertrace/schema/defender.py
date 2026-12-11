@@ -2,7 +2,7 @@
 
 Generated from schema/data/defender.json by cindertrace. To match your tenant exactly,
 run `cindertrace schema pull` and regenerate."""
-from cindertrace.table import Column, Table
+from ..table import Column, Table
 
 
 class AgentsInfo(Table):
