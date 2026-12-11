@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Lab data: snapshots and databases can hold real tenant data (users, devices, IPs).
+# Folder patterns start with / so they only match at the top of the repo,
+# never the package's own folders (src/cindertrace/lab, src/cindertrace/schema/data).
+*.db
+*.db-journal
+*.sqlite
+/lab/
+/lab_*/
+/mylab/
+/snapshots/
+/data/
+/baseline*.json
+/iocs.txt
+*.csv
+!tests/**/*.csv
+!examples/**/*.csv
+
+# Scratch scripts
+/play*.py
+/scratch/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.pfx
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/

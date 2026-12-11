@@ -1,0 +1,345 @@
+"""Command line: ``cindertrace <command>`` (or ``python -m cindertrace``).
+
+    cindertrace hunts                                  list the hunt library
+    cindertrace show bruteforce -p threshold=5         print a hunt's KQL
+    cindertrace check myhunts.py:suspicious_logons     validate a query from your own file
+    cindertrace lab office_spawning_shell --scenario phishing
+    cindertrace run bruteforce --engine defender --timespan 7d --csv out.csv
+    cindertrace schema pull DeviceEvents DeviceLogonEvents -o tenant.json
+    cindertrace schema gen tenant.json -o tenant_tables.py
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import importlib.util
+import inspect
+import json
+import pathlib
+import sys
+from typing import Any
+
+from . import __version__
+from .console.terminal import Terminal
+
+
+def _parse_params(pairs: list[str]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for pair in pairs or []:
+        if "=" not in pair:
+            raise SystemExit(f"--param needs name=value, got {pair!r}")
+        k, v = pair.split("=", 1)
+        try:
+            out[k] = json.loads(v)
+        except json.JSONDecodeError:
+            out[k] = v
+    return out
+
+
+def resolve(target: str, params: dict[str, Any]) -> Any:
+    """A hunt name, or path/to/file.py:attr, or package.module:attr. Functions are called with params."""
+    from . import hunts
+
+    if ":" not in target:
+        h = hunts.get(target)
+        missing = [p for p in h.required() if p not in params]
+        if missing:
+            raise SystemExit(f"Hunt {target} needs: {', '.join('-p ' + m + '=...' for m in missing)}")
+        return h(**params)
+    where, attr = target.rsplit(":", 1)
+    if where.endswith(".py"):
+        path = pathlib.Path(where).resolve()
+        spec = importlib.util.spec_from_file_location(path.stem, path)
+        if spec is None or spec.loader is None:
+            raise SystemExit(f"Can't load {where}")
+        module = importlib.util.module_from_spec(spec)
+        sys.path.insert(0, str(path.parent))
+        spec.loader.exec_module(module)
+    else:
+        module = importlib.import_module(where)
+    obj = getattr(module, attr)
+    if callable(obj) and not hasattr(obj, "render") and not isinstance(obj, type):
+        return obj(**params)
+    return obj
+
+
+def _build_lab(args: argparse.Namespace):
+    from .engine import LabEngine
+    from .lab import LabStore, plant_bruteforce, plant_phishing_attachment
+
+    if args.sqlite:
+        from .lab import SqliteStore
+
+        store = SqliteStore(args.sqlite)
+        if not store.names():  # a new database: fill it with fake data once
+            LabStore.fake(rows=args.rows, seed=args.seed, days=args.days).copy_into(store)
+    elif args.load:
+        store = LabStore.load(args.load)
+    else:
+        store = LabStore.fake(rows=args.rows, seed=args.seed, days=args.days)
+    planted = []
+    for name in args.scenario or []:
+        if name == "phishing":
+            planted.append(plant_phishing_attachment(store))
+        elif name == "bruteforce":
+            planted.append(plant_bruteforce(store))
+        else:
+            raise SystemExit(f"Unknown scenario {name!r} (phishing, bruteforce)")
+    if args.save:
+        store.save(args.save)
+        Terminal.write(f"Lab saved to {args.save}", dim=True, file=sys.stderr)
+    return LabEngine(store), planted
+
+
+def _credential(args: argparse.Namespace) -> Any:
+    """From --tenant-id/--client-id (else the environment); secret only ever from the environment."""
+    import os
+
+    from .auth import AuthError, BrowserCredential, DeviceCodeCredential, SecretCredential
+
+    tenant = getattr(args, "tenant_id", None) or os.environ.get("CINDERTRACE_TENANT_ID") or os.environ.get("AZURE_TENANT_ID")
+    client = getattr(args, "client_id", None) or os.environ.get("CINDERTRACE_CLIENT_ID") or os.environ.get("AZURE_CLIENT_ID")
+    secret = os.environ.get("CINDERTRACE_CLIENT_SECRET") or os.environ.get("AZURE_CLIENT_SECRET")
+    if not tenant or not client:
+        raise SystemExit("Need a tenant and an app registration: --tenant-id/--client-id or "
+                         "CINDERTRACE_TENANT_ID/CINDERTRACE_CLIENT_ID (see docs/TESTING.md)")
+    try:
+        if secret:
+            return SecretCredential(tenant, client, secret)
+        if getattr(args, "device", False):
+            return DeviceCodeCredential(tenant, client)
+        return BrowserCredential(tenant, client)
+    except AuthError as e:
+        raise SystemExit(str(e)) from None
+
+
+def _engine(name: str, args: argparse.Namespace):
+    credential = _credential(args)
+    if name == "defender":
+        from .engine.defender import DefenderEngine
+
+        return DefenderEngine(credential)
+    if name == "sentinel":
+        from .engine.azure import LogAnalyticsEngine
+
+        if not args.workspace:
+            raise SystemExit("--workspace is required for the sentinel engine")
+        return LogAnalyticsEngine(args.workspace, credential)
+    if name == "adx":
+        from .engine.azure import KustoEngine
+
+        if not (args.cluster and args.database):
+            raise SystemExit("--cluster and --database are required for the adx engine")
+        return KustoEngine(args.cluster, args.database, credential, validate=False)
+    raise SystemExit(f"Unknown engine {name!r}")
+
+
+def _add_auth_args(sp: argparse.ArgumentParser) -> None:
+    sp.add_argument("--tenant-id")
+    sp.add_argument("--client-id")
+    sp.add_argument("--device", action="store_true", help="sign in with a device code instead of the browser")
+
+
+def _output(rs: Any, args: argparse.Namespace) -> None:
+    if getattr(args, "csv", None):
+        rs.to_csv(args.csv)
+        Terminal.write(f"Wrote {len(rs)} row(s) to {args.csv}", dim=True, file=sys.stderr)
+    if getattr(args, "json", None):
+        rs.to_json(args.json)
+        Terminal.write(f"Wrote {len(rs)} row(s) to {args.json}", dim=True, file=sys.stderr)
+    rs.show(max_rows=args.max_rows, max_width=args.max_width)
+    if getattr(args, "check", None):
+        column, _, values = args.check.partition("=")
+        rs.check(column, [v for v in values.split(",") if v]).show()
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="cindertrace", description="Write, check and run KQL hunts from Python.")
+    p.add_argument("--version", action="version", version=f"cindertrace {__version__}")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("hunts", help="list the built-in hunts")
+
+    def target_cmd(name: str, help_: str) -> argparse.ArgumentParser:
+        sp = sub.add_parser(name, help=help_)
+        sp.add_argument("target", help="hunt name, file.py:attr, or package.module:attr")
+        sp.add_argument("-p", "--param", action="append", default=[], help="name=value (JSON or plain text)")
+        return sp
+
+    s_show = target_cmd("show", "print a query's KQL")
+    s_show.add_argument("--one-line", action="store_true")
+    target_cmd("check", "validate a query against the schema")
+
+    def result_opts(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--csv")
+        sp.add_argument("--json")
+        sp.add_argument("--max-rows", type=int, default=25)
+        sp.add_argument("--max-width", type=int, default=40)
+        sp.add_argument("--check", help="COLUMN=v1,v2 : report which values appear in COLUMN")
+
+    s_lab = target_cmd("lab", "run a query in the local lab (fake data)")
+    s_lab.add_argument("--rows", type=int, default=300)
+    s_lab.add_argument("--seed", type=int, default=7)
+    s_lab.add_argument("--days", type=int, default=7)
+    s_lab.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"])
+    s_lab.add_argument("--save", help="write the generated lab to a folder")
+    s_lab.add_argument("--load", help="use a lab folder saved earlier instead of generating")
+    s_lab.add_argument("--sqlite", help="use (or create and fill) a SQLite lab database")
+    result_opts(s_lab)
+
+    s_run = target_cmd("run", "run a query against Defender, Sentinel or ADX")
+    s_run.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender")
+    s_run.add_argument("--timespan", help="e.g. 7d, P7D, or start/end ISO 8601")
+    _add_auth_args(s_run)
+    s_run.add_argument("--workspace")
+    s_run.add_argument("--cluster")
+    s_run.add_argument("--database")
+    result_opts(s_run)
+
+    s_schema = sub.add_parser("schema", help="pull or generate table schemas")
+    schema_sub = s_schema.add_subparsers(dest="schema_cmd", required=True)
+    s_gen = schema_sub.add_parser("gen", help="generate Python Table classes from schema JSON")
+    s_gen.add_argument("json_file")
+    s_gen.add_argument("-o", "--out", required=True)
+    s_pull = schema_sub.add_parser("pull", help="read schemas from Defender with getschema")
+    s_pull.add_argument("tables", nargs="+")
+    s_pull.add_argument("-o", "--out", required=True, help="schema JSON to write")
+    _add_auth_args(s_pull)
+    schema_sub.add_parser("tables", help="list the built-in Defender tables")
+
+    s_login = sub.add_parser("login", help="sign in once and cache the token")
+    s_login.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender")
+    s_login.add_argument("--cluster", help="Data Explorer cluster URL (for --engine adx)")
+    _add_auth_args(s_login)
+    sub.add_parser("logout", help="delete cached sign-in tokens")
+
+    s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
+    s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
+    s_csv.add_argument("file")
+
+    args = p.parse_args(argv)
+
+    if args.cmd == "hunts":
+        from . import hunts
+
+        for h in hunts.catalog():
+            params = ", ".join(
+                n if prm.default is inspect.Parameter.empty else f"{n}={prm.default!r}"
+                for n, prm in h.params.items())
+            Terminal.write(h.name, color="Cyan", bold=True, end="")
+            Terminal.write(f"({params})", dim=True)
+            Terminal.write(f"    {h.description}")
+            meta = " ".join([*(f"[{t}]" for t in h.tables), *h.mitre])
+            Terminal.write(f"    {meta}", dim=True)
+        return 0
+
+    if args.cmd == "login":
+        from .auth import SCOPE_DEFENDER, SCOPE_LOG_ANALYTICS, AuthError, kusto_scope
+
+        if args.engine == "adx" and not args.cluster:
+            raise SystemExit("--cluster is required for --engine adx")
+        scope = {"defender": SCOPE_DEFENDER, "sentinel": SCOPE_LOG_ANALYTICS}.get(args.engine) \
+            or kusto_scope(args.cluster)
+        try:
+            token = _credential(args).get_token(scope)
+        except AuthError as e:
+            raise SystemExit(f"Sign-in failed: {e}") from None
+        import datetime as _dt
+
+        until = _dt.datetime.fromtimestamp(token.expires_on).strftime("%H:%M")
+        Terminal.write(f"Signed in for {args.engine}; token valid until {until} (refreshes automatically).",
+                       color="Green")
+        return 0
+
+    if args.cmd == "logout":
+        from .auth import TokenCache
+
+        TokenCache().remove()
+        Terminal.write("Cached sign-in tokens deleted.")
+        return 0
+
+    if args.cmd == "csv":
+        from .lab.csvmap import CsvMapping
+        from .schema import defender_registry
+
+        table = defender_registry().get(args.table)
+        if table is None:
+            raise SystemExit(f"Unknown table {args.table!r} (see `cindertrace schema tables`)")
+        print(CsvMapping.for_table(table).report(args.file))
+        return 0
+
+    if args.cmd == "schema":
+        from .schema.registry import SchemaRegistry
+
+        if args.schema_cmd == "gen":
+            reg = SchemaRegistry.from_json(args.json_file)
+            pathlib.Path(args.out).write_text(reg.to_python(), encoding="utf-8")
+            Terminal.write(f"Wrote {len(reg)} table classes to {args.out}")
+        elif args.schema_cmd == "pull":
+            from .engine.defender import DefenderEngine
+            from .schema.pull import pull_schemas
+
+            engine = DefenderEngine(_credential(args), validate=False)
+            reg = pull_schemas(engine, args.tables)
+            reg.to_json(args.out)
+            Terminal.write(f"Wrote {len(reg)} table schema(s) to {args.out}")
+        else:
+            from .schema import defender_registry
+
+            for t in defender_registry():
+                Terminal.write(f"{t.__tablename__:28}", color="Cyan", end="")
+                Terminal.write(f"{len(t.__columns__):3} cols  {t.__description__}", dim=True)
+        return 0
+
+    query = resolve(args.target, _parse_params(args.param))
+
+    if args.cmd == "show":
+        if args.one_line:
+            print(query.render() if hasattr(query, "render") else query)
+        else:
+            Terminal.kql(query)
+        return 0
+
+    if args.cmd == "check":
+        from .validate import validate
+
+        report = validate(query)
+        colors = {"error": "Red", "warning": "Yellow", "info": "Blue"}
+        if not report.issues:
+            Terminal.write("OK: no issues found", color="Green")
+        for issue in report.issues:
+            Terminal.write(str(issue), color=colors[issue.level])
+        return 1 if report.errors else 0
+
+    if args.cmd == "lab":
+        engine, planted = _build_lab(args)
+        for sc in planted:
+            Terminal.write(str(sc), dim=True, file=sys.stderr)
+        rs = engine.execute(query)
+        _output(rs, args)
+        return 0
+
+    if args.cmd == "run":
+        engine = _engine(args.engine, args)
+        rs = engine.execute(query, timespan=args.timespan) if args.timespan else engine.execute(query)
+        _output(rs, args)
+        return 0
+    return 2
+
+
+def run() -> int:
+    """Console-script entry point: tolerate `| head` closing the pipe early."""
+    try:
+        return main()
+    except BrokenPipeError:
+        import os
+
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+        return 0
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":  # pragma: no cover
+    sys.exit(run())

@@ -1,0 +1,112 @@
+# Testing cindertrace
+
+Three stages, each building on the last. All of it uses only read-only queries.
+
+| Stage | Needs | Command |
+|---|---|---|
+| 0. Offline | nothing | `pytest` |
+| 1. Azure Data Explorer | app registration + free cluster | `pytest tests/integration -m adx -v` |
+| 2. Live tenant | app registration + Defender access | `CINDERTRACE_DEFENDER=1 pytest tests/integration -m tenant -v -s` |
+
+## Stage 0: offline
+
+```bash
+pip install -e '.[dev]'
+pytest
+```
+
+Everything runs locally: rendering, validation, the lab, SQLite, sign-in flows (against fake servers),
+and the REST engines (against fake responses). Integration tests show as skipped.
+
+## One-time setup: an app registration
+
+cindertrace signs in through your own app registration. You need an Entra ID tenant where you can
+register apps (your work tenant may need IT's approval, or use a personal/test tenant).
+
+1. **Microsoft Entra admin center → App registrations → New registration.**
+   Name it `cindertrace`, "Accounts in this organizational directory only".
+2. **Authentication → Add a platform → Mobile and desktop applications.** Add the custom redirect
+   URI `http://localhost`. Under *Advanced settings*, turn on **Allow public client flows** (for
+   device-code sign-in).
+3. **API permissions → Add a permission**, delegated:
+   - stage 1: *APIs my organization uses* → **Azure Data Explorer** → `user_impersonation`
+   - stage 2: **Microsoft Graph** → `ThreatHunting.Read.All`
+   - optional: *APIs my organization uses* → **Log Analytics API** → `Data.Read` (Sentinel)
+
+   Some of these need an administrator to **Grant admin consent**. If sign-in says consent is
+   required, that's the step that's missing.
+4. Copy the **Application (client) ID** and **Directory (tenant) ID** from the Overview page.
+
+No client secret is needed: you sign in as yourself. Never put IDs or secrets in the repo; use
+environment variables (a local `.env` file is already ignored by git).
+
+```bash
+export CINDERTRACE_TENANT_ID=<directory id>
+export CINDERTRACE_CLIENT_ID=<application id>
+cindertrace login                 # opens the browser once; tokens refresh after that
+cindertrace login --device        # or a device code, for machines without a browser
+cindertrace logout                # forget the cached tokens
+```
+
+## Stage 1: Azure Data Explorer (free)
+
+A free Data Explorer cluster needs only a Microsoft account or an Entra identity: no subscription
+or credit card.
+
+1. Go to https://dataexplorer.azure.com → **My cluster** → **Create cluster**. Note the
+   **cluster URI** (`https://<name>.<region>.kusto.windows.net`) and the **database** name.
+2. Make sure the identity you sign in with can query that database (the account that created the
+   free cluster can).
+3. Run:
+
+```bash
+export CINDERTRACE_ADX_CLUSTER=https://<name>.<region>.kusto.windows.net
+export CINDERTRACE_ADX_DATABASE=<database>
+cindertrace login --engine adx --cluster $CINDERTRACE_ADX_CLUSTER
+pytest tests/integration -m adx -v
+```
+
+**What it tests.** `tests/integration/parity_cases.py` holds 44 queries: string operators, null
+handling, joins of every kind, summarize naming, windows, make-series, mv-apply, scalar functions.
+Each one runs in the lab and on the real cluster, and the answers (columns and rows) are compared.
+The test data travels inside each query as a `datatable`, so nothing is created in the cluster.
+
+**Reading a failure.** A mismatch prints both answers and the query:
+
+```
+[has_term] lab and real engine disagree:
+rows differ
+  real: [...]
+  lab:  [...]
+```
+
+Either the lab has a semantic gap (fix it in `engine/local.py` and add the case to the offline
+tests), or the difference is acceptable (then adjust the case). Add new cases to `parity_cases.py`
+whenever you write a hunt that relies on an unusual function.
+
+The free cluster's terms say not to put personal data in it; these tests only send made-up rows.
+
+## Stage 2: live tenant (Defender XDR)
+
+Needs: the app registration with `ThreatHunting.Read.All` consented, and your account allowed to
+run advanced hunting.
+
+```bash
+export CINDERTRACE_DEFENDER=1
+cindertrace login --engine defender
+pytest tests/integration -m tenant -v -s
+```
+
+What runs (all read-only, 1-day lookbacks, small results):
+
+- **Sign-in and a small query** (`DeviceInfo | take 3`).
+- **Schema drift.** `getschema` for every bundled table: new columns in your tenant are listed,
+  and the test fails only if a bundled column no longer exists. Fix drift with
+  `cindertrace schema pull <tables> -o tenant.json` and `cindertrace schema gen tenant.json -o ...`.
+- **Every built-in hunt runs** without a query error (with placeholder values, so few or no rows).
+- **The 44 parity cases** against advanced hunting itself.
+
+Advanced hunting has query quotas; if you see 429s, the engine waits and retries. Run the tenant
+stage occasionally, not on every change. It's never run in CI.
+
+After this stage, try your own hunts: `cindertrace run bruteforce --engine defender --timespan 1d`.
