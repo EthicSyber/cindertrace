@@ -27,6 +27,7 @@ class KqlType(str, Enum):
 
     @property
     def is_numeric(self) -> bool:
+        """True for int, long, real and decimal."""
         return self in (KqlType.int, KqlType.long, KqlType.real, KqlType.decimal)
 
     @classmethod

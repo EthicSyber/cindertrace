@@ -27,7 +27,7 @@ cindertrace = "cindertrace.cli:run"
 packages = ["src/cindertrace"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/cindertrace", "tests", "examples", "docs/TESTING.md", "README.md", "CHANGELOG.md", "pyproject.toml"]
+include = ["src/cindertrace", "tests", "examples", "scripts", "docs", "README.md", "CHANGELOG.md", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

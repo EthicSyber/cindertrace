@@ -380,24 +380,42 @@ cindertrace adx tables | drop
 
 ```
 src/cindertrace/
-  expr.py         expression tree + operator overloading
-  table.py        Table / Column (metaclass binds columns, pipes off the class)
-  query.py        Query pipeline, let hoisting, datatable / range / print
+  table.py        Table / Column (a metaclass binds columns; pipe straight off the class)
+  expr.py         expression tree + Python operator overloading
+  functions.py    the F namespace
   operators.py    where, project, summarize, join, ... (each a node)
-  functions.py    F namespace
+  query.py        Query pipeline, let hoisting, datatable / range / print / externaldata
+  chain.py        method-chaining versions of every operator
   literals.py     escaping and literal rendering
+  kqltypes.py     KqlType and type inference
   validate.py     schema-flow checks and lint
   results.py      ResultSet, IOC checks, diffs, export
+  hearth.py       Hearth, the built-in table class (ResultSet extends it)
   auth.py         Microsoft sign-in: browser (PKCE), device code, client secret; token cache
-  chain.py        method-chaining versions of every operator
-  engine/         LabEngine (interpreter + lab_functions.py), DefenderEngine, LogAnalyticsEngine, KustoEngine (REST)
-  frame.py        built-in Hearth (ResultSet extends it)
-  lab/            LabStore, SqliteStore, CSV mapping, views, fake data, scenarios
+  errors.py       the exception classes
+  engine/         LabEngine (local.py + lab_functions.py), DefenderEngine, LogAnalyticsEngine,
+                  KustoEngine (REST), KustoLoader (uploads lab data to a test database)
+  lab/            LabStore, SqliteStore, CSV mapping, fake data, scenarios
   schema/         registry, codegen, getschema pull, defender.json + generated defender.py
   hunts/          the hunt library
-  console/        your color registry + Terminal + table renderer
-  cli.py
-docs/             TESTING.md, RELEASING.md
-examples/
-tests/            241 offline tests; tests/integration: lab vs real engines
+  console/        colour registry, Terminal, table renderer
+  cli.py          the `cindertrace` command
+tests/            offline tests; tests/integration/ for the cluster and tenant
+examples/         quickstart.py, my_hunts.py, tenant.py
+scripts/          make_reference.py (regenerates the reference docs)
+docs/             see below
 ```
+
+## Documentation
+
+| File | What's in it |
+|---|---|
+| [docs/REFERENCE.md](docs/REFERENCE.md) | How cindertrace works: concepts, the lab, Kusto behaviours, workflows, conventions |
+| [docs/CLI.md](docs/CLI.md) | Every `cindertrace` command and option, with examples; environment variables; scripts |
+| [docs/API.md](docs/API.md) | Every class, function and method in the library |
+| [docs/SCHEMA.md](docs/SCHEMA.md) | Every Defender table and column |
+| [docs/TESTING.md](docs/TESTING.md) | The three test stages: offline, Azure Data Explorer, live tenant |
+| [docs/RELEASING.md](docs/RELEASING.md) | Publishing to PyPI (later) |
+
+`API.md`, `CLI.md` and `SCHEMA.md` are generated from the code: change the docstrings or the CLI,
+then run `python scripts/make_reference.py`.

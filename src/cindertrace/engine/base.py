@@ -36,6 +36,7 @@ class Engine:
         return text
 
     def execute(self, query: Any, *, timespan: Any = None, **kwargs: Any) -> ResultSet:
+        """Validate, render and run a query; return a ResultSet. Refuses control commands."""
         text = self.prepare(query)
         result = self._run(text, timespan, **kwargs)
         result.query = text

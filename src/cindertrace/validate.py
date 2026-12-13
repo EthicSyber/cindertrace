@@ -51,17 +51,21 @@ class ValidationReport:
 
     @property
     def errors(self) -> list[Issue]:
+        """Issues that stop the query from being sent."""
         return [i for i in self.issues if i.level == "error"]
 
     @property
     def warnings(self) -> list[Issue]:
+        """Lint findings: the query runs, but may not do what you mean."""
         return [i for i in self.issues if i.level == "warning"]
 
     @property
     def ok(self) -> bool:
+        """True when there are no errors."""
         return not self.errors
 
     def raise_for_errors(self) -> "ValidationReport":
+        """Raise KqlSchemaError listing the errors, or return self."""
         if self.errors:
             raise KqlSchemaError("\n".join(str(e) for e in self.errors))
         return self

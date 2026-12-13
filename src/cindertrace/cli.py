@@ -174,8 +174,8 @@ def _adx(args: argparse.Namespace) -> int:
 
 
 def _add_auth_args(sp: argparse.ArgumentParser) -> None:
-    sp.add_argument("--tenant-id")
-    sp.add_argument("--client-id")
+    sp.add_argument("--tenant-id", help="directory (tenant) ID (default $CINDERTRACE_TENANT_ID)")
+    sp.add_argument("--client-id", help="app registration's client ID (default $CINDERTRACE_CLIENT_ID)")
     sp.add_argument("--device", action="store_true", help="sign in with a device code instead of the browser")
 
 
@@ -192,7 +192,8 @@ def _output(rs: Any, args: argparse.Namespace) -> None:
         rs.check(column, [v for v in values.split(",") if v]).show()
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
+    """The argument parser for the ``cindertrace`` command (also used to generate docs/CLI.md)."""
     p = argparse.ArgumentParser(prog="cindertrace", description="Write, check and run KQL hunts from Python.")
     p.add_argument("--version", action="version", version=f"cindertrace {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -206,49 +207,52 @@ def main(argv: list[str] | None = None) -> int:
         return sp
 
     s_show = target_cmd("show", "print a query's KQL")
-    s_show.add_argument("--one-line", action="store_true")
+    s_show.add_argument("--one-line", action="store_true", help="print the KQL on one line instead of one operator per line")
     target_cmd("check", "validate a query against the schema")
 
     def result_opts(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--csv")
-        sp.add_argument("--json")
-        sp.add_argument("--max-rows", type=int, default=25)
-        sp.add_argument("--max-width", type=int, default=40)
+        sp.add_argument("--csv", help="also write the results to this CSV file")
+        sp.add_argument("--json", help="also write the results (with column types) to this JSON file")
+        sp.add_argument("--max-rows", type=int, default=25, help="rows to show in the terminal (default 25)")
+        sp.add_argument("--max-width", type=int, default=40, help="characters per column before cutting off (default 40)")
         sp.add_argument("--check", help="COLUMN=v1,v2 : report which values appear in COLUMN")
 
     s_lab = target_cmd("lab", "run a query in the local lab (fake data)")
-    s_lab.add_argument("--rows", type=int, default=300)
-    s_lab.add_argument("--seed", type=int, default=7)
-    s_lab.add_argument("--days", type=int, default=7)
-    s_lab.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"])
+    s_lab.add_argument("--rows", type=int, default=300, help="fake rows per table (default 300)")
+    s_lab.add_argument("--seed", type=int, default=7, help="random seed; the same seed gives the same data (default 7)")
+    s_lab.add_argument("--days", type=int, default=7, help="spread the fake events over this many days (default 7)")
+    s_lab.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"],
+                       help="plant an attack scenario")
     s_lab.add_argument("--save", help="write the generated lab to a folder")
     s_lab.add_argument("--load", help="use a lab folder saved earlier instead of generating")
     s_lab.add_argument("--sqlite", help="use (or create and fill) a SQLite lab database")
     result_opts(s_lab)
 
     s_run = target_cmd("run", "run a query against Defender, Sentinel or ADX")
-    s_run.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender")
+    s_run.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender",
+                       help="where to run it (default defender)")
     s_run.add_argument("--timespan", help="e.g. 7d, P7D, or start/end ISO 8601")
     _add_auth_args(s_run)
-    s_run.add_argument("--workspace")
-    s_run.add_argument("--cluster")
-    s_run.add_argument("--database")
+    s_run.add_argument("--workspace", help="Log Analytics workspace ID (for --engine sentinel)")
+    s_run.add_argument("--cluster", help="Data Explorer cluster URL (for --engine adx; default $CINDERTRACE_ADX_CLUSTER)")
+    s_run.add_argument("--database", help="database name (for --engine adx; default $CINDERTRACE_ADX_DATABASE)")
     result_opts(s_run)
 
     s_schema = sub.add_parser("schema", help="pull or generate table schemas")
     schema_sub = s_schema.add_subparsers(dest="schema_cmd", required=True)
     s_gen = schema_sub.add_parser("gen", help="generate Python Table classes from schema JSON")
-    s_gen.add_argument("json_file")
-    s_gen.add_argument("-o", "--out", required=True)
+    s_gen.add_argument("json_file", help="a schema JSON file (from `schema pull`)")
+    s_gen.add_argument("-o", "--out", required=True, help="Python file to write")
     s_pull = schema_sub.add_parser("pull", help="read schemas from Defender with getschema")
-    s_pull.add_argument("tables", nargs="+")
+    s_pull.add_argument("tables", nargs="+", help="table names, e.g. DeviceEvents DeviceLogonEvents")
     s_pull.add_argument("-o", "--out", required=True, help="schema JSON to write")
     _add_auth_args(s_pull)
     schema_sub.add_parser("tables", help="list the built-in Defender tables")
 
     s_login = sub.add_parser("login", help="sign in once and cache the token")
-    s_login.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender")
-    s_login.add_argument("--cluster", help="Data Explorer cluster URL (for --engine adx)")
+    s_login.add_argument("--engine", choices=["defender", "sentinel", "adx"], default="defender",
+                         help="which service to get a token for (default defender)")
+    s_login.add_argument("--cluster", help="Data Explorer cluster URL (for --engine adx; default $CINDERTRACE_ADX_CLUSTER)")
     _add_auth_args(s_login)
     sub.add_parser("logout", help="delete cached sign-in tokens")
 
@@ -262,17 +266,22 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--database", default=None, help="default: $CINDERTRACE_ADX_DATABASE")
         _add_auth_args(sp)
         if name == "upload":
-            sp.add_argument("--rows", type=int, default=1000)
-            sp.add_argument("--seed", type=int, default=7)
-            sp.add_argument("--days", type=int, default=5)
-            sp.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"])
+            sp.add_argument("--rows", type=int, default=1000, help="fake rows per table (default 1000)")
+            sp.add_argument("--seed", type=int, default=7, help="random seed (default 7)")
+            sp.add_argument("--days", type=int, default=5, help="spread the events over the last N days (default 5)")
+            sp.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"],
+                            help="plant an attack scenario")
             sp.add_argument("--tables", nargs="*", help="only these tables")
 
     s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
     s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
-    s_csv.add_argument("file")
+    s_csv.add_argument("file", help="the CSV file")
+    return p
 
-    args = p.parse_args(argv)
+
+def main(argv: list[str] | None = None) -> int:
+    """Run the ``cindertrace`` command with these arguments (default: the real command line). Returns the exit code."""
+    args = build_parser().parse_args(argv)
 
     if args.cmd == "hunts":
         from . import hunts
@@ -291,8 +300,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "login":
         from .auth import SCOPE_DEFENDER, SCOPE_LOG_ANALYTICS, AuthError, kusto_scope
 
+        import os
+
+        args.cluster = args.cluster or os.environ.get("CINDERTRACE_ADX_CLUSTER")
         if args.engine == "adx" and not args.cluster:
-            raise SystemExit("--cluster is required for --engine adx")
+            raise SystemExit("--cluster (or CINDERTRACE_ADX_CLUSTER) is required for --engine adx")
         scope = {"defender": SCOPE_DEFENDER, "sentinel": SCOPE_LOG_ANALYTICS}.get(args.engine) \
             or kusto_scope(args.cluster)
         try:

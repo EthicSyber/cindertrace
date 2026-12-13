@@ -118,6 +118,12 @@ def decode(value: Any, column: SqlColumn) -> Any:
 
 
 class SqliteStore(LabStore):
+    """The same lab as LabStore, kept in a SQLite file (or in memory).
+
+    Leading where() filters run inside SQLite when that gives exactly Kusto's answer; the rest runs
+    in Python. ``map_table`` exposes existing SQL tables read-only; ``sql()`` runs raw SQL.
+    """
+
     source_name = "lab:sqlite"
 
     def __init__(self, path: Any = ":memory:", registry: Any = None, now: _dt.datetime | None = None):
@@ -144,6 +150,7 @@ class SqliteStore(LabStore):
     # The pinned time is saved in the database, so a reopened lab answers ago() the same way.
     @property
     def now(self) -> _dt.datetime | None:
+        """The pinned 'now' (saved in the file), or None for the real clock."""
         return self.__dict__.get("_now")
 
     @now.setter
@@ -154,6 +161,7 @@ class SqliteStore(LabStore):
 
     # -- lifecycle -------------------------------------------------------------
     def close(self) -> None:
+        """Close the database file."""
         if self.now is not None:
             self._save_now()
         self.conn.close()
@@ -290,6 +298,7 @@ class SqliteStore(LabStore):
         self._write_meta(target, sql_table, False, cols)
 
     def unmap_table(self, name: str) -> None:
+        """Forget a mapping made with map_table (the SQL table is untouched)."""
         if name in self._meta and not self._meta[name][1]:
             self._remove(name)
 

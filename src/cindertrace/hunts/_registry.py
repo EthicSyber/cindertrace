@@ -21,9 +21,11 @@ class Hunt:
 
     @property
     def params(self) -> dict[str, inspect.Parameter]:
+        """The hunt's parameters (name -> inspect.Parameter)."""
         return dict(inspect.signature(self.func).parameters)
 
     def required(self) -> list[str]:
+        """Names of parameters with no default."""
         return [n for n, p in self.params.items() if p.default is inspect.Parameter.empty]
 
 
@@ -41,10 +43,12 @@ def hunt(*, tables: list[str], mitre: list[str] | None = None, tags: list[str] |
 
 
 def catalog() -> list[Hunt]:
+    """Every registered hunt, sorted by name."""
     return sorted(_CATALOG.values(), key=lambda h: h.name)
 
 
 def get(name: str) -> Hunt:
+    """The hunt with this name (raises KeyError with the list of names if unknown)."""
     try:
         return _CATALOG[name]
     except KeyError:

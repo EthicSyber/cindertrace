@@ -166,6 +166,7 @@ class Expr(Node):
         return self._str_op("has", term, case_sensitive, negate)
 
     def not_has(self, term: Any, case_sensitive: bool = False) -> "Expr":
+        """``!has``: the column does not contain the whole term (case-insensitive unless case_sensitive)."""
         return self.has(term, case_sensitive, negate=True)
 
     def contains(self, sub: Any, case_sensitive: bool = False, negate: bool = False) -> "Expr":
@@ -173,21 +174,27 @@ class Expr(Node):
         return self._str_op("contains", sub, case_sensitive, negate)
 
     def not_contains(self, sub: Any, case_sensitive: bool = False) -> "Expr":
+        """``!contains``: the text does not contain the substring anywhere."""
         return self.contains(sub, case_sensitive, negate=True)
 
     def startswith(self, prefix: Any, case_sensitive: bool = False, negate: bool = False) -> "Expr":
+        """``startswith``: text begins with prefix (``startswith_cs`` if case_sensitive, ``!startswith`` if negate)."""
         return self._str_op("startswith", prefix, case_sensitive, negate)
 
     def endswith(self, suffix: Any, case_sensitive: bool = False, negate: bool = False) -> "Expr":
+        """``endswith``: text ends with suffix (``endswith_cs`` if case_sensitive, ``!endswith`` if negate)."""
         return self._str_op("endswith", suffix, case_sensitive, negate)
 
     def hasprefix(self, prefix: Any, case_sensitive: bool = False, negate: bool = False) -> "Expr":
+        """``hasprefix``: some whole term in the text starts with prefix (indexed, faster than startswith)."""
         return self._str_op("hasprefix", prefix, case_sensitive, negate)
 
     def hassuffix(self, suffix: Any, case_sensitive: bool = False, negate: bool = False) -> "Expr":
+        """``hassuffix``: some whole term in the text ends with suffix."""
         return self._str_op("hassuffix", suffix, case_sensitive, negate)
 
     def matches_regex(self, pattern: str) -> "Expr":
+        """``matches regex``: the whole value matches the regular expression (RE2 syntax in Kusto)."""
         return BinaryOp("matches regex", self, pattern)
 
     def has_any(self, *terms: Any) -> "Expr":
@@ -195,6 +202,7 @@ class Expr(Node):
         return InList("has_any", self, terms)
 
     def has_all(self, *terms: Any) -> "Expr":
+        """``has_all(...)``: the text contains every one of the terms."""
         return InList("has_all", self, terms)
 
     # -- membership / ranges --------------------------------------------------
@@ -209,6 +217,7 @@ class Expr(Node):
         return InList("in~", self, values)
 
     def not_in(self, *values: Any, case_sensitive: bool = True) -> "Expr":
+        """``!in`` (or ``!in~`` when case_sensitive=False): the value is none of the given values."""
         return InList("!in" if case_sensitive else "!in~", self, values)
 
     def between(self, low: Any, high: Any) -> "Expr":
@@ -216,19 +225,24 @@ class Expr(Node):
         return Between(self, low, high)
 
     def not_between(self, low: Any, high: Any) -> "Expr":
+        """``!between (low .. high)``: outside the inclusive range."""
         return Between(self, low, high, negate=True)
 
     # -- null / empty ---------------------------------------------------------
     def isempty(self) -> "Expr":
+        """``isempty(x)``: null or the empty string."""
         return FuncCall("isempty", [self])
 
     def isnotempty(self) -> "Expr":
+        """``isnotempty(x)``: not null and not the empty string."""
         return FuncCall("isnotempty", [self])
 
     def isnull(self) -> "Expr":
+        """``isnull(x)``: null (strings are never null in Kusto; use isempty for them)."""
         return FuncCall("isnull", [self])
 
     def isnotnull(self) -> "Expr":
+        """``isnotnull(x)``: anything but null."""
         return FuncCall("isnotnull", [self])
 
     # -- common scalar functions ----------------------------------------------
@@ -241,21 +255,27 @@ class Expr(Node):
         return FuncCall("bin", [self, size])
 
     def tostring(self) -> "Expr":
+        """``tostring(x)``: convert to string (dynamic values become JSON text)."""
         return FuncCall("tostring", [self], kql_type=KqlType.string)
 
     def tolower(self) -> "Expr":
+        """``tolower(x)``."""
         return FuncCall("tolower", [self], kql_type=KqlType.string)
 
     def toupper(self) -> "Expr":
+        """``toupper(x)``."""
         return FuncCall("toupper", [self], kql_type=KqlType.string)
 
     def strlen(self) -> "Expr":
+        """``strlen(x)``: length in characters."""
         return FuncCall("strlen", [self], kql_type=KqlType.long)
 
     def split(self, delimiter: str) -> "Expr":
+        """``split(x, delimiter)``: a dynamic array of the parts."""
         return FuncCall("split", [self, delimiter], kql_type=KqlType.dynamic)
 
     def extract(self, regex: str, group: int = 1) -> "Expr":
+        """``extract(regex, group, x)``: the text captured by a regex group, or empty."""
         return FuncCall("extract", [regex, group, self], kql_type=KqlType.string)
 
     def to(self, kql_type: KqlType | str) -> "Expr":
@@ -266,36 +286,46 @@ class Expr(Node):
 
     # -- aggregations (inside summarize) --------------------------------------
     def count(self) -> "Expr":
+        """Renders ``count(x)``. For KQL's usual row count, ``count()``, use ``F.count()``."""
         return FuncCall("count", [self], kql_type=KqlType.long)
 
     def dcount(self, accuracy: int | None = None) -> "Expr":
+        """``dcount(x)``: number of distinct values (approximate in Kusto for large sets)."""
         args: list[Any] = [self] if accuracy is None else [self, accuracy]
         return FuncCall("dcount", args, kql_type=KqlType.long)
 
     def sum(self) -> "Expr":
+        """``sum(x)`` aggregation."""
         return FuncCall("sum", [self])
 
     def avg(self) -> "Expr":
+        """``avg(x)`` aggregation."""
         return FuncCall("avg", [self], kql_type=KqlType.real)
 
     def min(self) -> "Expr":
+        """``min(x)`` aggregation."""
         return FuncCall("min", [self], kql_type=self.kql_type)
 
     def max(self) -> "Expr":
+        """``max(x)`` aggregation."""
         return FuncCall("max", [self], kql_type=self.kql_type)
 
     def make_set(self, max_size: int | None = None) -> "Expr":
+        """``make_set(x)``: list of distinct values (nulls skipped, empty strings kept), optionally capped."""
         args: list[Any] = [self] if max_size is None else [self, max_size]
         return FuncCall("make_set", args, kql_type=KqlType.dynamic)
 
     def make_list(self, max_size: int | None = None) -> "Expr":
+        """``make_list(x)``: list of all values in order, optionally capped."""
         args: list[Any] = [self] if max_size is None else [self, max_size]
         return FuncCall("make_list", args, kql_type=KqlType.dynamic)
 
     def percentile(self, p: float = 95) -> "Expr":
+        """``percentile(x, p)``: the p-th percentile."""
         return FuncCall("percentile", [self, _clamp_pct(p)])
 
     def take_any(self) -> "Expr":
+        """``take_any(x)``: any one value from the group."""
         return FuncCall("take_any", [self], kql_type=self.kql_type)
 
     # -- naming / sorting -----------------------------------------------------
@@ -313,9 +343,11 @@ class Expr(Node):
     label = alias
 
     def asc(self, nulls: str | None = None) -> "SortKey":
+        """Sort key, ascending (``nulls='first'|'last'`` to override where nulls go)."""
         return SortKey(self, "asc", nulls)
 
     def desc(self, nulls: str | None = None) -> "SortKey":
+        """Sort key, descending (the KQL default for sort and top)."""
         return SortKey(self, "desc", nulls)
 
 

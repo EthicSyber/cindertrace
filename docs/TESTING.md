@@ -5,7 +5,7 @@ Three stages, each building on the last. All of it uses only read-only queries.
 | Stage | Needs | Command |
 |---|---|---|
 | 0. Offline | nothing | `pytest` |
-| 1. Azure Data Explorer | app registration + free cluster | `pytest tests/integration -m adx -v` |
+| 1. Azure Data Explorer | a free cluster (no app registration needed) | `pytest tests/integration -m adx -v` |
 | 1b. Hunts on fake data in Azure | the same, plus permission to write | `CINDERTRACE_ADX_ALLOW_WRITE=1 pytest tests/integration -m adx -k hunts -v` |
 | 2. Live tenant | app registration + Defender access | `CINDERTRACE_DEFENDER=1 pytest tests/integration -m tenant -v -s` |
 
@@ -21,8 +21,9 @@ and the REST engines (against fake responses). Integration tests show as skipped
 
 ## One-time setup: an app registration
 
-cindertrace signs in through your own app registration. You need an Entra ID tenant where you can
-register apps (your work tenant may need IT's approval, or use a personal/test tenant).
+For a live tenant (stage 2) cindertrace signs in through your own app registration. You need an
+Entra ID tenant where you can register apps (your work tenant may need IT's approval). The free
+Data Explorer cluster (stage 1) doesn't need one: see the shortcut there.
 
 1. **Microsoft Entra admin center → App registrations → New registration.**
    Name it `cindertrace`, "Accounts in this organizational directory only".
@@ -54,18 +55,31 @@ cindertrace logout                # forget the cached tokens
 A free Data Explorer cluster needs only a Microsoft account or an Entra identity: no subscription
 or credit card.
 
-1. Go to https://dataexplorer.azure.com → **My cluster** → **Create cluster**. Note the
-   **cluster URI** (`https://<name>.<region>.kusto.windows.net`) and the **database** name.
-2. Make sure the identity you sign in with can query that database (the account that created the
-   free cluster can).
-3. Run:
+1. Go to https://dataexplorer.azure.com/freecluster and create a cluster. Note the **cluster URI**
+   (`https://<name>.<region>.kusto.windows.net`; the "data ingestion URI" isn't needed) and the
+   exact **database** name shown in the left-hand tree. It may not be `MyDatabase`.
+2. Sign in without an app registration, using the public client ID that Microsoft's own Kusto
+   tools use. Put this in a `.env` file (git ignores it):
+
+   ```bash
+   CINDERTRACE_TENANT_ID=organizations        # or common, for a personal Microsoft account
+   CINDERTRACE_CLIENT_ID=db662dc1-0cfe-4e1c-a843-19a68e65be58
+   CINDERTRACE_ADX_CLUSTER=https://<name>.<region>.kusto.windows.net
+   CINDERTRACE_ADX_DATABASE=<database>
+   ```
+
+   Sign in with the same account that created the cluster.
+3. Load it into the terminal (once per window) and run:
 
 ```bash
-export CINDERTRACE_ADX_CLUSTER=https://<name>.<region>.kusto.windows.net
-export CINDERTRACE_ADX_DATABASE=<database>
-cindertrace login --engine adx --cluster $CINDERTRACE_ADX_CLUSTER
-pytest tests/integration -m adx -v
+set -a; source .env; set +a
+cindertrace login --engine adx
+pytest tests/integration -m adx -v -rs
 ```
+
+`-rs` shows why anything was skipped: a skip almost always means `.env` isn't loaded in this
+terminal. If every case fails with `Entity ID '<name>' of kind 'Database' was not found`, the
+database name in `.env` is wrong.
 
 **What it tests.** `tests/integration/parity_cases.py` holds 44 queries: string operators, null
 handling, joins of every kind, summarize naming, windows, make-series, mv-apply, scalar functions.

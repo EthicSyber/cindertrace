@@ -30,6 +30,7 @@ class SchemaRegistry:
 
     # -- building ------------------------------------------------------------
     def add(self, table: type[Table]) -> type[Table]:
+        """Register a Table class (also usable as a class decorator)."""
         if not isinstance(table, TableMeta) and type(table).__name__ == "TableMeta":
             raise KqlSchemaError(
                 f"{table!r} comes from a second copy of cindertrace ({type(table).__module__}). "
@@ -40,10 +41,12 @@ class SchemaRegistry:
         return table
 
     def define(self, name: str, columns: Mapping[str, Any] | Iterable[tuple], description: str = "") -> type[Table]:
+        """Create and register a Table class from {column: type}."""
         return self.add(Table.define(name, columns, description))
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "SchemaRegistry":
+        """Build from the dict form written by to_dict()."""
         reg = cls()
         for name, spec in data.get("tables", data).items():
             reg.define(name, [tuple(c) for c in spec["columns"]], spec.get("description", ""))
@@ -51,10 +54,12 @@ class SchemaRegistry:
 
     @classmethod
     def from_json(cls, path: str | pathlib.Path) -> "SchemaRegistry":
+        """Read a schema JSON file."""
         return cls.from_dict(json.loads(pathlib.Path(path).read_text(encoding="utf-8")))
 
     @classmethod
     def builtin(cls, name: str = "defender") -> "SchemaRegistry":
+        """A shipped schema; 'defender' is the 23 Advanced Hunting tables."""
         return cls.from_json(DATA_DIR / f"{name}.json")
 
     def add_getschema(self, table_name: str, result: Any) -> type[Table]:
@@ -69,6 +74,7 @@ class SchemaRegistry:
         return self.define(table_name, cols)
 
     def merge(self, other: "SchemaRegistry") -> "SchemaRegistry":
+        """A new registry with both sets of tables (other wins on clashes)."""
         for table in other:
             self.add(table)
         return self
@@ -93,6 +99,7 @@ class SchemaRegistry:
             raise AttributeError(str(e)) from None
 
     def get(self, name: str) -> type[Table] | None:
+        """The Table class for a name, or None."""
         return self._tables.get(name)
 
     def __contains__(self, name: object) -> bool:
@@ -105,10 +112,12 @@ class SchemaRegistry:
         return len(self._tables)
 
     def names(self) -> list[str]:
+        """Table names, sorted."""
         return sorted(self._tables)
 
     # -- output --------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
+        """{table: {columns: [[name, type], …], description}}."""
         return {
             "tables": {
                 t.__tablename__: {
@@ -120,9 +129,11 @@ class SchemaRegistry:
         }
 
     def to_json(self, path: str | pathlib.Path) -> None:
+        """Write the schema to a JSON file."""
         pathlib.Path(path).write_text(json.dumps(self.to_dict(), indent=1), encoding="utf-8")
 
     def to_python(self, module_doc: str = "", table_import: str = "cindertrace.table") -> str:
+        """Python source defining one Table class per table (what defender.py is made from)."""
         return generate_python(self, module_doc, table_import)
 
 

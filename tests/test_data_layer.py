@@ -292,7 +292,6 @@ def test_hearth_access(stores):
     assert isinstance(h, cindertrace.Hearth) and h.shape == (5, 8)
     rs = LabEngine(mem).execute(T | take(2))
     assert type(rs.to_hearth()) is cindertrace.Hearth
-    assert not hasattr(cindertrace, "DataFrame")
 
 
 def test_vertical_show():

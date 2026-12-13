@@ -33,6 +33,7 @@ def _method(name: str, factory: Callable[..., Any]) -> Callable[..., Any]:
     method.__name__ = name
     method.__qualname__ = name
     method.__doc__ = factory.__doc__
+    method.__wrapped__ = factory  # so help() and editors show the operator's real parameters
     return method
 
 

@@ -56,6 +56,13 @@ def _norm(name: str) -> str:
 
 
 class CsvMapping:
+    """How CSV columns become table columns: renames, types, date formats, defaults.
+
+    ``CsvMapping({'Time': Col('Timestamp', fmt='%d/%m/%Y %H:%M')}, types={...})``. With auto=True,
+    headers that match a table column ignoring case and punctuation map themselves. ``report()``
+    shows what maps where.
+    """
+
     def __init__(self, columns: Mapping[str, str | Col] | None = None, *,
                  types: Mapping[str, Any] | None = None, defaults: Mapping[str, Any] | None = None,
                  datetime_format: str | None = None, keep_unmapped: bool = False, auto: bool = True,
@@ -111,6 +118,7 @@ class CsvMapping:
 
     # -- converting -------------------------------------------------------------
     def apply(self, records: Iterable[Mapping[str, Any]]) -> tuple[dict[str, KqlType | None], list[dict[str, Any]]]:
+        """Map raw CSV records to (column types, typed rows)."""
         records = list(records)
         headers = list(records[0].keys()) if records else []
         resolved = self.resolve(headers)
@@ -140,6 +148,7 @@ class CsvMapping:
         return columns, rows
 
     def convert(self, raw: Any, col: Col, kql_type: KqlType | None) -> Any:
+        """Convert one raw value for a column (used by apply)."""
         if raw is None or (isinstance(raw, str) and raw.strip() in self.null_values):
             return col.default
         value: Any = raw.strip() if isinstance(raw, str) else raw
@@ -175,6 +184,7 @@ class CsvMapping:
         return value
 
     def parse_datetime(self, text: str, fmt: str | None) -> _dt.datetime:
+        """Parse date text with a strptime format, ISO 8601, or 'unix'/'unix_ms'."""
         if fmt in ("unix", "unix_ms"):
             seconds = float(text) / (1000 if fmt == "unix_ms" else 1)
             return _dt.datetime.fromtimestamp(seconds, _dt.timezone.utc)
@@ -213,6 +223,7 @@ class CsvExport:
         self.null = null
 
     def export(self, frame: Any) -> tuple[list[str], list[list[Any]]]:
+        """(header, rows) ready for csv.writer."""
         if self.columns is None:
             pairs = [(c, c) for c in frame.columns]
         elif isinstance(self.columns, Mapping):
@@ -245,5 +256,6 @@ def _headers(source: str | pathlib.Path | Sequence[str]) -> list[str]:
 
 
 def read_csv_records(path: str | pathlib.Path, delimiter: str = ",") -> list[dict[str, Any]]:
+    """Read a CSV file into a list of dicts (all values as text)."""
     with open(path, newline="", encoding="utf-8-sig") as fh:
         return list(csv.DictReader(fh, delimiter=delimiter))

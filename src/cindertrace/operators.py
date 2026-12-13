@@ -76,6 +76,7 @@ class RawOperator(Operator):
 
 
 def as_operator(value: Any) -> Operator:
+    """Turn a raw KQL string or an operator into an Operator (raw strings are used verbatim)."""
     if isinstance(value, Operator):
         return value
     if isinstance(value, str):
@@ -164,10 +165,12 @@ def project_away(*columns: Any) -> ColumnListOp:
 
 
 def project_keep(*columns: Any) -> ColumnListOp:
+    """``project-keep``: keep only these columns, in their original order (wildcards allowed)."""
     return ColumnListOp("project-keep", columns)
 
 
 def project_reorder(*columns: Any) -> ColumnListOp:
+    """``project-reorder``: move these columns to the front; the rest follow."""
     return ColumnListOp("project-reorder", columns)
 
 
@@ -309,6 +312,7 @@ class Top(Operator):
 
 
 def top(n: int, by: Any, order: str = "desc", nulls: str | None = None) -> Top:
+    """``top n by col [desc|asc]``: the n rows with the largest (or smallest) value."""
     key = by if isinstance(by, SortKey) else SortKey(colref(by), order, nulls)
     return Top(n, key)
 
@@ -331,10 +335,12 @@ class Take(Operator):
 
 
 def take(n: int = 5) -> Take:
+    """``take n``: any n rows (not sorted; use top or sort for 'first')."""
     return Take(n)
 
 
 def limit(n: int) -> Take:
+    """``limit n``: the same as take."""
     return Take(n, "limit")
 
 
@@ -357,6 +363,7 @@ class Distinct(Operator):
 
 
 def distinct(*columns: Any) -> Distinct:
+    """``distinct cols``: one row per distinct combination; with no columns, ``distinct *``."""
     return Distinct([colref(c) for c in columns])
 
 
@@ -382,6 +389,7 @@ class Keyword(Operator):
 
 
 def getschema() -> Keyword:
+    """``getschema``: column names and types of the input instead of its rows."""
     return Keyword("getschema")
 
 
@@ -421,6 +429,7 @@ def left(column: Any) -> JoinSideRef:
 
 
 def right(column: Any) -> JoinSideRef:
+    """Refer to the right side's column in a join condition: ``on=[left(A.X) == right(B.Y)]``."""
     return JoinSideRef("right", column)
 
 
@@ -576,6 +585,7 @@ class Union(Operator, Source):
 
 def union(*tables: Any, kind: str | None = None, withsource: str | None = None,
           isfuzzy: bool | None = None) -> Union:
+    """``union``: rows of several tables or queries together (``withsource=`` adds a column naming the source)."""
     return Union(tables, kind, withsource, isfuzzy)
 
 
@@ -683,6 +693,7 @@ class MakeSeries(Operator):
 
 def make_series(*aggs: Any, on: Any, step: Any, start: Any = None, end: Any = None, by: Any = None,
                 default: Any = 0, **named: Any) -> MakeSeries:
+    """``make-series``: aggregate into arrays over evenly spaced time steps, for series_* analysis."""
     items = [_normalize_agg(a) for a in aggs] + [Alias(pascal(k), _normalize_agg(v)) for k, v in named.items()]
     if not items:
         raise KqlValueError("make_series needs an aggregation")
@@ -759,6 +770,7 @@ class As(Operator):
 
 
 def as_(name: str) -> As:
+    """``as name``: name the result so later steps (or a union) can refer to it."""
     return As(name)
 
 
@@ -893,6 +905,7 @@ class SampleDistinct(Operator):
 
 
 def sample_distinct(n: int, column: Any) -> SampleDistinct:
+    """``sample-distinct n of col``: up to n distinct values of a column."""
     return SampleDistinct(n, colref(column))
 
 

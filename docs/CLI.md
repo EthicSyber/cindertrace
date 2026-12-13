@@ -1,0 +1,434 @@
+# cindertrace command reference
+
+Version 0.1.0. The command list and options are generated from the CLI itself by
+`scripts/make_reference.py`; the examples and notes are maintained there too.
+
+```
+cindertrace <command> [options]
+python -m cindertrace <command> [options]     # the same, without the console script
+```
+
+`cindertrace --version` prints the version; `cindertrace <command> --help` prints the options below.
+
+## Targets: what you can run
+
+`show`, `check`, `lab` and `run` take a **target**, one of:
+
+| Target | Example | Meaning |
+|---|---|---|
+| a hunt name | `bruteforce` | a built-in hunt (`cindertrace hunts` lists them) |
+| `file.py:name` | `my_hunts.py:new_admin_logons` | a function or query in your own file |
+| `package.module:name` | `myteam.hunts:lateral_movement` | the same, from an installed module |
+
+If the target is a function, it is called with the `-p` parameters; if it is a query, it is used as is.
+`-p name=value` can repeat. Values are read as JSON when they parse (`-p threshold=5` is a number,
+`-p 'hashes=["a","b"]'` a list) and as plain text otherwise (`-p lookback=3d`). A hunt says which
+parameters it needs if you leave one out.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| [`hunts`](#cindertrace-hunts) | list the built-in hunts |
+| [`show`](#cindertrace-show) | print a query's KQL |
+| [`check`](#cindertrace-check) | validate a query against the schema |
+| [`lab`](#cindertrace-lab) | run a query in the local lab (fake data) |
+| [`run`](#cindertrace-run) | run a query against Defender, Sentinel or ADX |
+| [`schema gen`](#cindertrace-schema-gen) | generate Python Table classes from schema JSON |
+| [`schema pull`](#cindertrace-schema-pull) | read schemas from Defender with getschema |
+| [`schema tables`](#cindertrace-schema-tables) | list the built-in Defender tables |
+| [`login`](#cindertrace-login) | sign in once and cache the token |
+| [`logout`](#cindertrace-logout) | delete cached sign-in tokens |
+| [`adx upload`](#cindertrace-adx-upload) | generate a lab (timestamps relative to now) and upload it as tables |
+| [`adx tables`](#cindertrace-adx-tables) | list the tables cindertrace uploaded |
+| [`adx drop`](#cindertrace-adx-drop) | drop every table cindertrace uploaded (nothing else) |
+| [`csv`](#cindertrace-csv) | preview how a CSV maps onto a table |
+
+### `cindertrace hunts`
+
+List the built-in hunts.
+
+Each hunt's name, parameters (with defaults), description, tables and MITRE techniques.
+
+```
+cindertrace hunts [-h]
+```
+
+Examples:
+
+```bash
+cindertrace hunts
+```
+
+### `cindertrace show`
+
+Print a query's KQL.
+
+Builds the query and prints its KQL; nothing runs. Use it to read what a hunt does, or to copy
+KQL into the Defender or Data Explorer portal.
+
+```
+cindertrace show [-h] [-p PARAM] [--one-line] target
+```
+
+| Option | Meaning |
+|---|---|
+| `target` | hunt name, file.py:attr, or package.module:attr |
+| `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
+| `--one-line` | print the KQL on one line instead of one operator per line |
+
+Examples:
+
+```bash
+cindertrace show bruteforce
+cindertrace show bruteforce -p threshold=5 -p lookback=3d
+cindertrace show malicious_hash_spread -p 'hashes=["<sha256>","<sha256>"]'
+cindertrace show examples/my_hunts.py:new_admin_logons --one-line
+```
+
+### `cindertrace check`
+
+Validate a query against the schema.
+
+Validates the query against the schema (unknown columns, wrong types, lint warnings) without
+running it. Exits with 1 if there are errors.
+
+```
+cindertrace check [-h] [-p PARAM] target
+```
+
+| Option | Meaning |
+|---|---|
+| `target` | hunt name, file.py:attr, or package.module:attr |
+| `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
+
+Examples:
+
+```bash
+cindertrace check bruteforce
+cindertrace check my_hunts.py:suspicious_logons
+```
+
+### `cindertrace lab`
+
+Run a query in the local lab (fake data).
+
+Runs the query in the offline lab on fake Defender data. No network, no sign-in. The lab's
+clock is fixed at 2026-06-01 12:00 UTC, so with the same `--seed` every run gives the same
+rows and `ago()` means the same thing. `--save`/`--load` keep a lab between runs.
+
+```
+cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--save SAVE] [--load LOAD] [--sqlite SQLITE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] target
+```
+
+| Option | Meaning |
+|---|---|
+| `target` | hunt name, file.py:attr, or package.module:attr |
+| `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
+| `--rows ROWS` | fake rows per table (default 300) |
+| `--seed SEED` | random seed; the same seed gives the same data (default 7) |
+| `--days DAYS` | spread the fake events over this many days (default 7) |
+| `--scenario {phishing,bruteforce}` | plant an attack scenario (repeatable) |
+| `--save SAVE` | write the generated lab to a folder |
+| `--load LOAD` | use a lab folder saved earlier instead of generating |
+| `--sqlite SQLITE` | use (or create and fill) a SQLite lab database |
+| `--csv CSV` | also write the results to this CSV file |
+| `--json JSON` | also write the results (with column types) to this JSON file |
+| `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
+| `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
+| `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
+
+Examples:
+
+```bash
+cindertrace lab bruteforce --scenario bruteforce
+cindertrace lab office_spawning_shell --scenario phishing --rows 1000
+cindertrace lab encoded_powershell --scenario phishing --save mylab
+cindertrace lab encoded_powershell --load mylab
+cindertrace lab bruteforce --sqlite lab.db --scenario bruteforce --csv out.csv
+cindertrace lab malicious_hash_spread -p 'hashes=["..."]' --check SHA256=<sha256>
+```
+
+### `cindertrace run`
+
+Run a query against Defender, Sentinel or ADX.
+
+Runs the query on a real service and shows the results. Query engines are read-only: control
+commands are refused before anything is sent.
+
+```
+cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan TIMESPAN] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--workspace WORKSPACE] [--cluster CLUSTER] [--database DATABASE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] target
+```
+
+| Option | Meaning |
+|---|---|
+| `target` | hunt name, file.py:attr, or package.module:attr |
+| `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
+| `--engine {defender,sentinel,adx}` | where to run it (default defender) |
+| `--timespan TIMESPAN` | e.g. 7d, P7D, or start/end ISO 8601 |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+| `--workspace WORKSPACE` | Log Analytics workspace ID (for --engine sentinel) |
+| `--cluster CLUSTER` | Data Explorer cluster URL (for --engine adx; default $CINDERTRACE_ADX_CLUSTER) |
+| `--database DATABASE` | database name (for --engine adx; default $CINDERTRACE_ADX_DATABASE) |
+| `--csv CSV` | also write the results to this CSV file |
+| `--json JSON` | also write the results (with column types) to this JSON file |
+| `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
+| `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
+| `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
+
+Examples:
+
+```bash
+cindertrace run bruteforce --engine adx
+cindertrace run bruteforce --engine defender --timespan 7d --csv out.csv
+cindertrace run encoded_powershell --engine sentinel --workspace <workspace-id>
+cindertrace run my_hunts.py:new_admin_logons --engine defender --device
+```
+
+### `cindertrace schema gen`
+
+Generate Python Table classes from schema JSON.
+
+Writes Python Table classes from a schema JSON file, to import in your hunts.
+
+```
+cindertrace schema gen [-h] -o OUT json_file
+```
+
+| Option | Meaning |
+|---|---|
+| `json_file` | a schema JSON file (from `schema pull`) |
+| `-o, --out OUT` | Python file to write (required) |
+
+Examples:
+
+```bash
+cindertrace schema gen tenant.json -o tenant_tables.py
+```
+
+### `cindertrace schema pull`
+
+Read schemas from Defender with getschema.
+
+Runs `getschema` against Defender for each table and writes the columns to JSON.
+Use it to catch schema changes in your tenant.
+
+```
+cindertrace schema pull [-h] -o OUT [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] tables [tables ...]
+```
+
+| Option | Meaning |
+|---|---|
+| `tables …` | table names, e.g. DeviceEvents DeviceLogonEvents |
+| `-o, --out OUT` | schema JSON to write (required) |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+
+Examples:
+
+```bash
+cindertrace schema pull DeviceEvents DeviceLogonEvents -o tenant.json
+```
+
+### `cindertrace schema tables`
+
+List the built-in Defender tables.
+
+Lists the 23 built-in Defender tables with their column counts and descriptions.
+Every column is in [SCHEMA.md](SCHEMA.md).
+
+```
+cindertrace schema tables [-h]
+```
+
+Examples:
+
+```bash
+cindertrace schema tables
+```
+
+### `cindertrace login`
+
+Sign in once and cache the token.
+
+Signs in once and caches the refresh token, so later commands don't open the browser.
+The token for each service is separate: log in per engine.
+
+```
+cindertrace login [-h] [--engine {defender,sentinel,adx}] [--cluster CLUSTER] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+```
+
+| Option | Meaning |
+|---|---|
+| `--engine {defender,sentinel,adx}` | which service to get a token for (default defender) |
+| `--cluster CLUSTER` | Data Explorer cluster URL (for --engine adx; default $CINDERTRACE_ADX_CLUSTER) |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+
+Examples:
+
+```bash
+cindertrace login
+cindertrace login --engine adx --cluster $CINDERTRACE_ADX_CLUSTER
+cindertrace login --device
+```
+
+### `cindertrace logout`
+
+Delete cached sign-in tokens.
+
+Deletes `~/.cindertrace/tokens.json`.
+
+```
+cindertrace logout [-h]
+```
+
+Examples:
+
+```bash
+cindertrace logout
+```
+
+### `cindertrace adx upload`
+
+Generate a lab (timestamps relative to now) and upload it as tables.
+
+Generates fake Defender data with timestamps relative to now (so `ago()` works) and
+uploads it as real tables in your test database, inside a `cindertrace` folder. It
+replaces earlier uploads, and refuses to touch tables outside that folder.
+
+```
+cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--tables [TABLES ...]]
+```
+
+| Option | Meaning |
+|---|---|
+| `--cluster CLUSTER` | default: $CINDERTRACE_ADX_CLUSTER |
+| `--database DATABASE` | default: $CINDERTRACE_ADX_DATABASE |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+| `--rows ROWS` | fake rows per table (default 1000) |
+| `--seed SEED` | random seed (default 7) |
+| `--days DAYS` | spread the events over the last N days (default 5) |
+| `--scenario {phishing,bruteforce}` | plant an attack scenario (repeatable) |
+| `--tables TABLES` | only these tables |
+
+Examples:
+
+```bash
+cindertrace adx upload --scenario phishing --scenario bruteforce
+cindertrace adx upload --rows 5000 --days 14 --seed 3
+cindertrace adx upload --tables DeviceLogonEvents DeviceInfo --scenario bruteforce
+```
+
+### `cindertrace adx tables`
+
+List the tables cindertrace uploaded.
+
+Lists the tables in the `cindertrace` folder.
+
+```
+cindertrace adx tables [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+```
+
+| Option | Meaning |
+|---|---|
+| `--cluster CLUSTER` | default: $CINDERTRACE_ADX_CLUSTER |
+| `--database DATABASE` | default: $CINDERTRACE_ADX_DATABASE |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+
+Examples:
+
+```bash
+cindertrace adx tables
+```
+
+### `cindertrace adx drop`
+
+Drop every table cindertrace uploaded (nothing else).
+
+Drops every table in the `cindertrace` folder, and nothing else.
+
+```
+cindertrace adx drop [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+```
+
+| Option | Meaning |
+|---|---|
+| `--cluster CLUSTER` | default: $CINDERTRACE_ADX_CLUSTER |
+| `--database DATABASE` | default: $CINDERTRACE_ADX_DATABASE |
+| `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
+| `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
+| `--device` | sign in with a device code instead of the browser |
+
+Examples:
+
+```bash
+cindertrace adx drop
+```
+
+### `cindertrace csv`
+
+Preview how a CSV maps onto a table.
+
+Shows which table column each CSV header maps to (matched ignoring case and punctuation),
+which headers are ignored, and which table columns would stay empty. Nothing is loaded; use
+`CsvMapping` in Python to rename or convert columns, then `LabStore.load_csv`.
+
+```
+cindertrace csv [-h] table file
+```
+
+| Option | Meaning |
+|---|---|
+| `table` | table name, e.g. DeviceLogonEvents |
+| `file` | the CSV file |
+
+Examples:
+
+```bash
+cindertrace csv DeviceLogonEvents exported_logons.csv
+```
+
+## Environment variables
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `CINDERTRACE_TENANT_ID` | sign-in | directory (tenant) ID, or `organizations` / `common` |
+| `CINDERTRACE_CLIENT_ID` | sign-in | the app registration's client ID |
+| `CINDERTRACE_CLIENT_SECRET` | sign-in | app-only sign-in with a secret (never put it on the command line) |
+| `CINDERTRACE_TOKEN_CACHE` | sign-in | `off` to keep no tokens on disk |
+| `CINDERTRACE_ADX_CLUSTER` | `run`, `login`, `adx` | Data Explorer cluster URL |
+| `CINDERTRACE_ADX_DATABASE` | `run`, `adx` | Data Explorer database name |
+| `CINDERTRACE_COLORS` | output | colour palette: `TrueColor` (default), `StandardColor`, `PaletteColor` |
+| `NO_COLOR` / `FORCE_COLOR` | output | turn colours off / on regardless of the terminal |
+| `CINDERTRACE_ADX_ALLOW_WRITE` | tests | `1` lets the integration tests upload tables |
+| `CINDERTRACE_DEFENDER` | tests | `1` runs the live-tenant integration tests |
+| `CINDERTRACE_AUTH` | tests | `device` makes the integration tests sign in with a device code |
+
+`AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` work when the `CINDERTRACE_` ones
+aren't set. A handy pattern is a `.env` file (git ignores it) loaded into the current terminal with
+`set -a; source .env; set +a`, once per terminal window.
+
+## Exit codes
+
+`0` success; `1` validation errors (`check`) or a failed run; `2` bad command-line arguments.
+
+## Scripts in the repository
+
+| Script | What it is |
+|---|---|
+| `examples/quickstart.py` | Query-building examples (extend, let, join, datatable…) and a lab run. `python examples/quickstart.py` |
+| `examples/my_hunts.py` | How to write your own hunts and a custom table, with tests. Use with `cindertrace show/lab examples/my_hunts.py:<name>`; `pytest examples/my_hunts.py` |
+| `examples/tenant.py` | Against a live tenant: hunts, IOC checks, a baseline comparison, a snapshot into the lab. Needs the sign-in variables |
+| `scripts/make_reference.py` | Regenerates `docs/API.md`, `docs/SCHEMA.md` and this file. `--check` fails if they are out of date |
+
+Files named `play*.py` in the repository root are ignored by git: use that name for personal scratch
+scripts, and they never get committed.

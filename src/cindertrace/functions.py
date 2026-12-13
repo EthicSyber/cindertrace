@@ -42,6 +42,7 @@ def dynamic(value: Any) -> Expr:
 
 
 def null(kql_type: KqlType | str) -> Expr:
+    """A typed null literal, e.g. ``F.null('long')`` renders ``long(null)``."""
     return Literal(None, kql_type)
 
 
@@ -52,38 +53,46 @@ def raw(text: str) -> Expr:
 
 # -- time --------------------------------------------------------------------
 def ago(span: str | _dt.timedelta | int | float) -> Expr:
+    """``ago(span)``: the current time minus a span such as ``"7d"`` or ``"90m"``."""
     return FuncCall("ago", [timespan(span)], kql_type=KqlType.datetime)
 
 
 def now(offset: str | _dt.timedelta | None = None) -> Expr:
+    """``now()`` or ``now(offset)``: the current UTC time, optionally shifted."""
     args = [] if offset is None else [timespan(offset)]
     return FuncCall("now", args, kql_type=KqlType.datetime)
 
 
 def bin(value: Any, size: Any) -> Expr:
+    """``bin(value, size)``: round down to a bucket; a string size like ``"1h"`` is a timespan."""
     if isinstance(size, str):
         size = timespan(size)
     return FuncCall("bin", [value, size])
 
 
 def startofday(value: Any) -> Expr:
+    """``startofday(t)``: midnight UTC of that day."""
     return FuncCall("startofday", [value], kql_type=KqlType.datetime)
 
 
 def datetime_diff(part: str, a: Any, b: Any) -> Expr:
+    """``datetime_diff(part, a, b)``: whole ``part`` units (``'day'``, ``'hour'``…) between a and b."""
     return FuncCall("datetime_diff", [part, a, b], kql_type=KqlType.long)
 
 
 def format_datetime(value: Any, fmt: str) -> Expr:
+    """``format_datetime(t, fmt)``: text in a Kusto format such as ``'yyyy-MM-dd HH:mm'``."""
     return FuncCall("format_datetime", [value, fmt], kql_type=KqlType.string)
 
 
 # -- logic -------------------------------------------------------------------
 def not_(expr: Any) -> Expr:
+    """``not(expr)``: the same as ``~expr``."""
     return FuncCall("not", [lit(expr)], kql_type=KqlType.bool)
 
 
 def iff(condition: Any, if_true: Any, if_false: Any) -> Expr:
+    """``iff(condition, if_true, if_false)``."""
     return FuncCall("iff", [condition, if_true, if_false])
 
 
@@ -95,39 +104,48 @@ def case(*pairs_then_else: Any) -> Expr:
 
 
 def coalesce(*values: Any) -> Expr:
+    """``coalesce(a, b, …)``: the first value that isn't null (or empty, for strings)."""
     return FuncCall("coalesce", list(values))
 
 
 def isempty(value: Any) -> Expr:
+    """``isempty(x)``: null or the empty string."""
     return FuncCall("isempty", [value], kql_type=KqlType.bool)
 
 
 def isnotempty(value: Any) -> Expr:
+    """``isnotempty(x)``: not null and not the empty string."""
     return FuncCall("isnotempty", [value], kql_type=KqlType.bool)
 
 
 # -- strings / dynamic --------------------------------------------------------
 def strcat(*values: Any) -> Expr:
+    """``strcat(a, b, …)``: join values into one string."""
     return FuncCall("strcat", list(values), kql_type=KqlType.string)
 
 
 def tostring(value: Any) -> Expr:
+    """``tostring(x)``."""
     return FuncCall("tostring", [value], kql_type=KqlType.string)
 
 
 def toint(value: Any) -> Expr:
+    """``toint(x)``: 32-bit integer, or null if it can't convert."""
     return FuncCall("toint", [value], kql_type=KqlType.int)
 
 
 def tolong(value: Any) -> Expr:
+    """``tolong(x)``: 64-bit integer, or null if it can't convert."""
     return FuncCall("tolong", [value], kql_type=KqlType.long)
 
 
 def todatetime(value: Any) -> Expr:
+    """``todatetime(x)``: datetime, or null if it can't convert."""
     return FuncCall("todatetime", [value], kql_type=KqlType.datetime)
 
 
 def parse_json(value: Any) -> Expr:
+    """``parse_json(text)``: JSON text to a dynamic value."""
     return FuncCall("parse_json", [value], kql_type=KqlType.dynamic)
 
 
@@ -135,11 +153,13 @@ todynamic = parse_json
 
 
 def split(value: Any, delimiter: str, index: int | None = None) -> Expr:
+    """``split(x, delimiter)`` or ``split(x, delimiter, index)`` for one part."""
     args = [value, delimiter] + ([] if index is None else [index])
     return FuncCall("split", args, kql_type=KqlType.dynamic)
 
 
 def extract(regex: str, group: int, source: Any) -> Expr:
+    """``extract(regex, group, source)``: the text captured by a regex group."""
     return FuncCall("extract", [regex, group, source], kql_type=KqlType.string)
 
 
@@ -154,6 +174,7 @@ pack = bag_pack
 
 
 def array_length(value: Any) -> Expr:
+    """``array_length(arr)``: number of elements, or null if not an array."""
     return FuncCall("array_length", [value], kql_type=KqlType.long)
 
 
@@ -166,42 +187,51 @@ def toscalar(query: Any) -> Expr:
 
 # -- bitwise -----------------------------------------------------------------
 def binary_and(a: Any, b: Any) -> Expr:
+    """``binary_and(a, b)``: bitwise and."""
     return FuncCall("binary_and", [a, b], kql_type=KqlType.long)
 
 
 def binary_or(a: Any, b: Any) -> Expr:
+    """``binary_or(a, b)``: bitwise or."""
     return FuncCall("binary_or", [a, b], kql_type=KqlType.long)
 
 
 def binary_xor(a: Any, b: Any) -> Expr:
+    """``binary_xor(a, b)``: bitwise exclusive or."""
     return FuncCall("binary_xor", [a, b], kql_type=KqlType.long)
 
 
 def binary_not(a: Any) -> Expr:
+    """``binary_not(a)``: bitwise not."""
     return FuncCall("binary_not", [a], kql_type=KqlType.long)
 
 
 # -- network -----------------------------------------------------------------
 def ipv4_is_private(ip: Any) -> Expr:
+    """``ipv4_is_private(ip)``: true for RFC 1918 addresses (10/8, 172.16/12, 192.168/16)."""
     return FuncCall("ipv4_is_private", [ip], kql_type=KqlType.bool)
 
 
 def ipv4_is_in_range(ip: Any, cidr: str) -> Expr:
+    """``ipv4_is_in_range(ip, cidr)``, e.g. ``F.ipv4_is_in_range(Net.RemoteIP, '10.0.0.0/8')``."""
     return FuncCall("ipv4_is_in_range", [ip, cidr], kql_type=KqlType.bool)
 
 
 # -- window functions (need a serialized row set) ----------------------------
 def next_(column: Any, offset: int = 1, default: Any = None) -> Expr:
+    """``next(col, offset, default)``: a value from a later row (needs serialized or sorted input)."""
     args = [column, offset] + ([] if default is None else [default])
     return FuncCall("next", args)
 
 
 def prev(column: Any, offset: int = 1, default: Any = None) -> Expr:
+    """``prev(col, offset, default)``: a value from an earlier row (needs serialized or sorted input)."""
     args = [column, offset] + ([] if default is None else [default])
     return FuncCall("prev", args)
 
 
 def row_number(start: int = 1) -> Expr:
+    """``row_number(start)``: position of the row in serialized input, starting at ``start``."""
     return FuncCall("row_number", [] if start == 1 else [start], kql_type=KqlType.long)
 
 
@@ -220,55 +250,68 @@ def _ts(value: Any) -> Any:
 
 # -- aggregations ------------------------------------------------------------
 def count() -> Expr:
+    """``count()``: number of rows in the group."""
     return FuncCall("count", [], kql_type=KqlType.long)
 
 
 def countif(predicate: Any) -> Expr:
+    """``countif(predicate)``: number of rows where predicate is true."""
     return FuncCall("countif", [predicate], kql_type=KqlType.long)
 
 
 def dcount(value: Any, accuracy: int | None = None) -> Expr:
+    """``dcount(x)``: number of distinct values (approximate in Kusto for large sets)."""
     return FuncCall("dcount", [value] + ([] if accuracy is None else [accuracy]), kql_type=KqlType.long)
 
 
 def dcountif(value: Any, predicate: Any) -> Expr:
+    """``dcountif(x, predicate)``: distinct values among rows where predicate is true."""
     return FuncCall("dcountif", [value, predicate], kql_type=KqlType.long)
 
 
 def sum(value: Any) -> Expr:  # noqa: A001 - mirrors KQL
+    """``sum(x)``."""
     return FuncCall("sum", [value])
 
 
 def sumif(value: Any, predicate: Any) -> Expr:
+    """``sumif(x, predicate)``."""
     return FuncCall("sumif", [value, predicate])
 
 
 def avg(value: Any) -> Expr:
+    """``avg(x)``."""
     return FuncCall("avg", [value], kql_type=KqlType.real)
 
 
 def min(value: Any) -> Expr:  # noqa: A001
+    """``min(x)``."""
     return FuncCall("min", [value], kql_type=getattr(value, "kql_type", None))
 
 
 def max(value: Any) -> Expr:  # noqa: A001
+    """``max(x)``."""
     return FuncCall("max", [value], kql_type=getattr(value, "kql_type", None))
 
 
 def make_set(value: Any, max_size: int | None = None) -> Expr:
+    """``make_set(x, max_size)``: distinct values as a list (nulls skipped, empty strings kept)."""
     return FuncCall("make_set", [value] + ([] if max_size is None else [max_size]), kql_type=KqlType.dynamic)
 
 
 def make_set_if(value: Any, predicate: Any, max_size: int | None = None) -> Expr:
+    """``make_set_if(x, predicate, max_size)``: distinct values from rows where predicate is true."""
     args = [value, predicate] + ([] if max_size is None else [max_size])
     return FuncCall("make_set_if", args, kql_type=KqlType.dynamic)
 
 
 def make_list(value: Any, max_size: int | None = None) -> Expr:
+    """``make_list(x, max_size)``: all values as a list, in order."""
     return FuncCall("make_list", [value] + ([] if max_size is None else [max_size]), kql_type=KqlType.dynamic)
 
 
 def make_bag(value: Any) -> Expr:
+    """``make_bag(dynamic)``: merge property bags into one."""
     return FuncCall("make_bag", [value], kql_type=KqlType.dynamic)
 
 
@@ -278,28 +321,34 @@ def arg_max(by: Any, *columns: Any) -> Expr:
 
 
 def arg_min(by: Any, *columns: Any) -> Expr:
+    """``arg_min(by, cols…)``: the row with the smallest ``by``; ``F.arg_min(T.Timestamp, STAR)`` keeps all columns."""
     return FuncCall("arg_min", [by, *(columns or (STAR,))])
 
 
 def percentile(value: Any, p: float = 95) -> Expr:
+    """``percentile(x, p)``: the p-th percentile."""
     return FuncCall("percentile", [value, _clamp_pct(p)])
 
 
 def percentiles(value: Any, *ps: float) -> Expr:
+    """``percentiles(x, p1, p2, …)``: several percentiles in one go."""
     if not ps:
         raise KqlValueError("percentiles() needs at least one percentile")
     return FuncCall("percentiles", [value, *(_clamp_pct(p) for p in ps)])
 
 
 def stdev(value: Any) -> Expr:
+    """``stdev(x)``: sample standard deviation."""
     return FuncCall("stdev", [value], kql_type=KqlType.real)
 
 
 def variance(value: Any) -> Expr:
+    """``variance(x)``: sample variance."""
     return FuncCall("variance", [value], kql_type=KqlType.real)
 
 
 def take_any(value: Any) -> Expr:
+    """``take_any(x)``: any one value from the group."""
     return FuncCall("take_any", [value])
 
 

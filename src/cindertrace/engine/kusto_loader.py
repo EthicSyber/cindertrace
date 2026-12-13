@@ -56,6 +56,7 @@ def _csv_value(value: Any, kql_type: KqlType | None) -> str:
 
 
 def to_csv_lines(columns: Mapping[str, KqlType | None], rows: Iterable[Mapping[str, Any]]) -> str:
+    """Rows as CSV text in the formats Kusto's inline ingestion expects."""
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     for row in rows:
@@ -64,6 +65,12 @@ def to_csv_lines(columns: Mapping[str, KqlType | None], rows: Iterable[Mapping[s
 
 
 class KustoLoader:
+    """Upload lab tables into an Azure Data Explorer database (test databases only).
+
+    Creates, fills and drops tables only inside its own folder (``cindertrace``) and refuses to touch
+    any table outside it. The query engines stay read-only; this is the one part that writes.
+    """
+
     def __init__(self, cluster: str, database: str, credential: Any = None, *, transport: Transport | None = None,
                  timeout: float = 300, folder: str = FOLDER):
         if not folder.replace("_", "").isalnum():
@@ -94,6 +101,7 @@ class KustoLoader:
         return {r["TableName"]: (r.get("Folder") or "") for r in rs.rows}
 
     def own_tables(self) -> list[str]:
+        """Names of the tables in the cindertrace folder."""
         return sorted(name for name, folder in self.tables().items() if folder == self.folder)
 
     def _check_ours(self, name: str, existing: dict[str, str]) -> None:
@@ -104,6 +112,7 @@ class KustoLoader:
     # -- writing (only our folder) -------------------------------------------------
     def create_table(self, name: str, columns: Mapping[str, KqlType | None], *, replace: bool = False,
                      existing: dict[str, str] | None = None) -> None:
+        """Create (or with replace=True, recreate) a table in the cindertrace folder."""
         existing = self.tables() if existing is None else existing
         self._check_ours(name, existing)
         if replace and name in existing:
@@ -125,6 +134,7 @@ class KustoLoader:
         return sent
 
     def drop_table(self, name: str) -> None:
+        """Drop one table, only if it is in the cindertrace folder."""
         existing = self.tables()
         if name not in existing:
             return

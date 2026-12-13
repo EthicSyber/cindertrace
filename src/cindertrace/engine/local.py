@@ -104,6 +104,7 @@ class LabEngine:
 
     # -- public --------------------------------------------------------------
     def execute(self, query: Any, **_: Any) -> ResultSet:
+        """Run a query on the store's data with Kusto's rules and return a ResultSet."""
         q = as_query(query)
         run = _Run(self)
         frame = run.query(q)
@@ -116,6 +117,7 @@ class LabEngine:
                          visualization=run.visualization, stats=stats)
 
     def explain(self, query: Any) -> str:
+        """Text showing what each step does and what was pushed down to SQLite."""
         return as_query(query).kql()
 
 

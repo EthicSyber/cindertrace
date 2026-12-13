@@ -44,6 +44,7 @@ SCOPE_LOG_ANALYTICS = "https://api.loganalytics.io/.default"
 
 
 def kusto_scope(cluster: str) -> str:
+    """The token scope for a Kusto cluster: ``<cluster>/.default``."""
     return cluster.rstrip("/") + "/.default"
 
 
@@ -93,14 +94,17 @@ class TokenCache:
             return {}
 
     def get(self, key: str) -> dict[str, Any] | None:
+        """The cached entry for a key, or None."""
         return self._load().get(key)
 
     def put(self, key: str, entry: dict[str, Any]) -> None:
+        """Store an entry (the file is kept readable by you only)."""
         data = self._load()
         data[key] = entry
         self._write(data)
 
     def remove(self, key: str | None = None) -> None:
+        """Forget one key, or everything when key is None."""
         if key is None:
             try:
                 self.path.unlink()
@@ -357,6 +361,7 @@ class StaticTokenCredential:
         self._token = AccessToken(token, expires_on or time.time() + 3600)
 
     def get_token(self, *scopes: str) -> AccessToken:
+        """Return the fixed token, whatever the scope."""
         return self._token
 
 

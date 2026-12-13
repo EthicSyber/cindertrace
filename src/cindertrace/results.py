@@ -50,6 +50,7 @@ class ResultSet(Hearth):
         return cls(types, rows, query=data.get("query"), source=data.get("source", ""))
 
     def group_count(self, column: str) -> dict[Any, int]:
+        """value -> number of rows, for one column."""
         counts: dict[Any, int] = {}
         for v in self.column(column):
             key = json.dumps(v, sort_keys=True, default=str) if isinstance(v, (list, dict)) else v
@@ -171,6 +172,7 @@ def coerce_value(value: Any, kql_type: KqlType | None) -> Any:
 
 
 def parse_datetime(text: str) -> _dt.datetime:
+    """Parse the datetime text Kusto returns (7 fractional digits, trailing Z) to a UTC datetime."""
     s = text.strip().replace("Z", "+00:00")
     # .NET gives 7 fractional digits; Python takes at most 6.
     if "." in s:
@@ -204,12 +206,14 @@ class IocCheck:
 
     @property
     def found(self) -> list[Any]:
+        """Indicators that appeared in the results."""
         return list(self.hits)
 
     def __bool__(self) -> bool:
         return bool(self.hits)
 
     def summary(self) -> str:
+        """How many indicators were found, then each hit (with its row count) and each miss."""
         lines = [f"{len(self.hits)} of {len(self.hits) + len(self.misses)} value(s) found in {self.column}"]
         for value, rows in self.hits.items():
             lines.append(f"  HIT   {value}  ({len(rows)} row(s))")
@@ -218,6 +222,7 @@ class IocCheck:
         return "\n".join(lines)
 
     def show(self, file: TextIO | None = None) -> None:
+        """Print summary()."""
         stream = file or sys.stdout
         Terminal.write(self.summary().splitlines()[0], bold=True, file=stream)
         for value, rows in self.hits.items():
@@ -237,12 +242,14 @@ class ResultDiff:
 
     @property
     def same(self) -> bool:
+        """True when nothing was added, removed or changed."""
         return not (self.added or self.removed or self.changed)
 
     def __bool__(self) -> bool:  # truthy when something differs
         return not self.same
 
     def summary(self) -> str:
+        """Counts of added, removed and changed rows, then up to 20 examples of each."""
         if self.same:
             return "No differences."
         out = [f"+{len(self.added)} added, -{len(self.removed)} removed, ~{len(self.changed)} changed"]
@@ -256,6 +263,7 @@ class ResultDiff:
         return "\n".join(out)
 
     def show(self, file: TextIO | None = None) -> None:
+        """Print summary()."""
         stream = file or sys.stdout
         lines = self.summary().splitlines()
         Terminal.write(lines[0], bold=True, file=stream)

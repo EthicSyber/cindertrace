@@ -23,6 +23,13 @@ Rows = list[dict[str, Any]]
 
 
 class LabStore:
+    """In-memory tables, views and external data for the lab engine.
+
+    Fill it with fake data (``LabStore.fake()``), your own rows (``add_table``), CSVs (``load_csv``),
+    or results from a real engine (``snapshot``). Pin ``now`` so ago() is reproducible.
+    ``save``/``load`` keep it on disk as JSON.
+    """
+
     source_name = "lab"
 
     def __init__(self, registry: Any = None, now: _dt.datetime | None = None):
@@ -69,6 +76,7 @@ class LabStore:
     # Reading (used by the engine)
     # =====================================================================
     def read(self, name: str) -> tuple[Columns, Rows]:
+        """(column types, rows) of a table or view."""
         if name in self._views:
             return self._view(name)
         if self._has(name):
@@ -91,6 +99,7 @@ class LabStore:
         return sorted(self._names())
 
     def rows(self, name: str) -> Rows:
+        """The rows of a table or view."""
         return self.read(name)[1]
 
     def hearth(self, name: str) -> Any:
@@ -165,11 +174,13 @@ class LabStore:
         return self._get(name)[0]
 
     def drop(self, name: str) -> None:
+        """Remove a table."""
         self._views.pop(name, None)
         if self._has(name):
             self._remove(name)
 
     def clear(self) -> None:
+        """Remove every table and view."""
         for name in list(self._names()):
             self._remove(name)
         self._views.clear()
@@ -192,9 +203,11 @@ class LabStore:
         self._views[name] = source
 
     def drop_view(self, name: str) -> None:
+        """Remove a view."""
         self._views.pop(name, None)
 
     def views(self) -> list[str]:
+        """Names of the views."""
         return sorted(self._views)
 
     def materialize(self, name: str, as_name: str | None = None) -> None:
@@ -231,6 +244,7 @@ class LabStore:
         self._external[uri] = source
 
     def external_rows(self, uri: str, columns: list[str], props: Mapping[str, Any]) -> Rows:
+        """Rows for an externaldata URI (registered with register_external, or a local file)."""
         source = self._external.get(uri)
         if source is None:
             local = uri[len("file://"):] if uri.startswith("file://") else uri
@@ -252,6 +266,7 @@ class LabStore:
     # Bringing data in
     # =====================================================================
     def load_result(self, name: str, result: Any, replace: bool = True) -> None:
+        """Store a ResultSet as a table (replacing it, or appending when replace=False)."""
         if replace or not self._has(name):
             self.add_table(name, result.types, result.rows)
         else:
@@ -317,6 +332,7 @@ class LabStore:
     # Persistence
     # =====================================================================
     def save(self, directory: str | pathlib.Path) -> pathlib.Path:
+        """Write every table (and the pinned now) to a folder as JSON. Returns the folder."""
         d = pathlib.Path(directory)
         d.mkdir(parents=True, exist_ok=True)
         for name in self._names():
@@ -328,6 +344,7 @@ class LabStore:
 
     @classmethod
     def load(cls, directory: str | pathlib.Path, registry: Any = None) -> "LabStore":
+        """Read a folder written by save()."""
         d = pathlib.Path(directory)
         manifest = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
         from ..results import parse_datetime
@@ -361,6 +378,7 @@ class LabStore:
         return store
 
     def summary(self) -> str:
+        """One line per table (name, rows, columns), then the views."""
         names = self.names()
         width = max((len(n) for n in names + self.views()), default=10)
         lines = [f"{n.ljust(width)}  {self._row_count(n):>6} rows  {len(self._get_columns(n)):>3} cols" for n in names]

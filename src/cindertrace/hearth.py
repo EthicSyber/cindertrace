@@ -56,6 +56,7 @@ class Series:
         return f"<Series {self.name}: [{preview}{more}] ({len(self.values)})>"
 
     def tolist(self) -> list[Any]:
+        """The values as a plain list."""
         return list(self.values)
 
     # masks
@@ -89,27 +90,33 @@ class Series:
     __hash__ = None  # type: ignore[assignment]
 
     def isin(self, values: Iterable[Any]) -> "Mask":
+        """Mask: value is one of the given values."""
         wanted = list(values)
         return Mask([v in wanted for v in self.values])
 
     def isnull(self) -> "Mask":
+        """Mask: value is None."""
         return Mask([v is None for v in self.values])
 
     def notnull(self) -> "Mask":
+        """Mask: value is not None."""
         return Mask([v is not None for v in self.values])
 
     def contains(self, sub: str, case: bool = False) -> "Mask":
+        """Mask: text contains sub (case-insensitive unless case=True)."""
         if case:
             return Mask([v is not None and sub in str(v) for v in self.values])
         low = sub.lower()
         return Mask([v is not None and low in str(v).lower() for v in self.values])
 
     def startswith(self, prefix: str, case: bool = False) -> "Mask":
+        """Mask: text starts with prefix (case-insensitive unless case=True)."""
         if case:
             return Mask([v is not None and str(v).startswith(prefix) for v in self.values])
         return Mask([v is not None and str(v).lower().startswith(prefix.lower()) for v in self.values])
 
     def apply(self, fn: Callable[[Any], Any]) -> "Series":
+        """A new Series with fn applied to every value."""
         return Series(self.name, [fn(v) for v in self.values])
 
     # summaries
@@ -118,28 +125,35 @@ class Series:
                 and not (isinstance(v, float) and math.isnan(v))]
 
     def count(self) -> int:
+        """Number of non-null values."""
         return sum(1 for v in self.values if v is not None)
 
     def sum(self) -> Any:
+        """Sum of the non-null values."""
         nums = self._nums()
         return sum(nums) if nums else 0
 
     def mean(self) -> Any:
+        """Average of the non-null values, or None."""
         nums = self._nums()
         return sum(nums) / len(nums) if nums else None
 
     def min(self) -> Any:
+        """Smallest non-null value, or None."""
         vals = [v for v in self.values if v is not None]
         return min(vals) if vals else None
 
     def max(self) -> Any:
+        """Largest non-null value, or None."""
         vals = [v for v in self.values if v is not None]
         return max(vals) if vals else None
 
     def nunique(self) -> int:
+        """Number of distinct non-null values."""
         return len({_key(v) for v in self.values if v is not None})
 
     def unique(self) -> list[Any]:
+        """Distinct values in first-seen order."""
         seen, out = set(), []
         for v in self.values:
             k = _key(v)
@@ -149,6 +163,7 @@ class Series:
         return out
 
     def value_counts(self) -> dict[Any, int]:
+        """value -> how many times it appears, most frequent first."""
         counts: dict[str, list[Any]] = {}
         for v in self.values:
             entry = counts.setdefault(_key(v), [v, 0])
@@ -212,6 +227,8 @@ def _agg(values: list[Any], how: str | Callable[[list[Any]], Any]) -> Any:
 
 
 class GroupBy:
+    """Rows of a Hearth split by key columns. Get one with ``h.groupby('A', 'B')``."""
+
     def __init__(self, frame: "Hearth", keys: list[str]):
         for k in keys:
             frame._need(k)
@@ -246,12 +263,14 @@ class GroupBy:
         return Hearth(cols, rows)
 
     def size(self, name: str = "count") -> "Hearth":
+        """A Hearth with one row per group: the keys plus a row count column."""
         rows = [{**dict(zip(self.keys, vals)), name: len(grows)} for vals, grows in self.groups.values()]
         return Hearth({**{k: self.frame.types.get(k) for k in self.keys}, name: KqlType.long}, rows)
 
     count = size
 
     def apply(self, fn: Callable[["Hearth"], Any]) -> dict[Any, Any]:
+        """group key -> fn(group as a Hearth)."""
         return {key: fn(group) for key, group in self}
 
 
@@ -259,6 +278,13 @@ class GroupBy:
 # Hearth
 # ---------------------------------------------------------------------------
 class Hearth:
+    """cindertrace's table class: typed columns plus rows as dicts.
+
+    Every query result is one (ResultSet extends it). Index with a column name for a Series, with a
+    Mask for rows, or with a list of names for columns. Pipe cindertrace operators straight into it
+    (``h | where(...)``) to run them with Kusto's rules in the lab engine.
+    """
+
     def __init__(self, columns: Mapping[str, Any] | Sequence[Any] = (), rows: Iterable[Mapping[str, Any]] = ()):
         if isinstance(columns, Mapping):
             items = list(columns.items())
@@ -282,6 +308,7 @@ class Hearth:
     # -- construction ---------------------------------------------------------
     @classmethod
     def from_records(cls, records: Iterable[Mapping[str, Any]], columns: Mapping[str, Any] | None = None) -> "Hearth":
+        """Build from a list of dicts; column types are inferred unless given."""
         return cls(columns or (), records)
 
     @classmethod
@@ -308,14 +335,17 @@ class Hearth:
     # -- basics ---------------------------------------------------------------
     @property
     def columns(self) -> list[str]:
+        """Column names, in order."""
         return list(self.types)
 
     @property
     def shape(self) -> tuple[int, int]:
+        """(rows, columns)."""
         return len(self.rows), len(self.types)
 
     @property
     def empty(self) -> bool:
+        """True when there are no rows."""
         return not self.rows
 
     def __len__(self) -> int:
@@ -349,14 +379,17 @@ class Hearth:
         return self.rows[key]
 
     def series(self, name: str) -> Series:
+        """One column as a Series (the same as ``h[name]``)."""
         self._need(name)
         return Series(name, [r[name] for r in self.rows])
 
     def column(self, name: str) -> list[Any]:
+        """One column's values as a plain list."""
         self._need(name)
         return [r[name] for r in self.rows]
 
     def first(self) -> dict[str, Any] | None:
+        """The first row as a dict, or None."""
         return self.rows[0] if self.rows else None
 
     def scalar(self) -> Any:
@@ -366,18 +399,22 @@ class Hearth:
         return next(iter(self.rows[0].values()))
 
     def head(self, n: int = 5) -> "Hearth":
+        """The first n rows."""
         return self._new(self.rows[:n])
 
     def tail(self, n: int = 5) -> "Hearth":
+        """The last n rows."""
         return self._new(self.rows[-n:] if n else [])
 
     # -- shaping --------------------------------------------------------------
     def select(self, *columns: str) -> "Hearth":
+        """Only these columns, in this order."""
         for c in columns:
             self._need(c)
         return self._new(self.rows, {c: self.types[c] for c in columns})
 
     def drop(self, *columns: str) -> "Hearth":
+        """All columns except these."""
         for c in columns:
             self._need(c)
         return self._new(self.rows, {c: t for c, t in self.types.items() if c not in columns})
@@ -428,6 +465,7 @@ class Hearth:
         return self._new(rows, types)
 
     def sort_by(self, column: str | Sequence[str], descending: bool | Sequence[bool] = False) -> "Hearth":
+        """Sorted by one or more columns (descending per column if given a list). Nulls go last."""
         cols = [column] if isinstance(column, str) else list(column)
         descs = [descending] * len(cols) if isinstance(descending, bool) else list(descending)
         rows = list(self.rows)
@@ -443,10 +481,12 @@ class Hearth:
         return self._new(rows)
 
     def sort_values(self, by: str | Sequence[str], ascending: bool | Sequence[bool] = True) -> "Hearth":
+        """Sorted by columns, ``ascending=True`` by default (or a list, one per column)."""
         asc = [ascending] if isinstance(ascending, bool) else list(ascending)
         return self.sort_by(by, [not a for a in asc] if len(asc) > 1 else not asc[0])
 
     def drop_duplicates(self, subset: Sequence[str] | None = None) -> "Hearth":
+        """Without repeated rows (compared on subset columns, or all)."""
         cols = list(subset) if subset else self.columns
         seen, out = set(), []
         for r in self.rows:
@@ -457,30 +497,37 @@ class Hearth:
         return self._new(out)
 
     def dropna(self, subset: Sequence[str] | None = None) -> "Hearth":
+        """Without rows that have a null (in subset columns, or any column)."""
         cols = list(subset) if subset else self.columns
         return self._new(r for r in self.rows if all(r.get(c) is not None for c in cols))
 
     def fillna(self, value: Any) -> "Hearth":
+        """Nulls replaced by value."""
         fills = value if isinstance(value, Mapping) else {c: value for c in self.columns}
         return self._new({c: (fills[c] if v is None and c in fills else v) for c, v in r.items()} for r in self.rows)
 
     def apply(self, fn: Callable[[dict[str, Any]], Any]) -> list[Any]:
+        """fn(row dict) for every row, as a list."""
         return [fn(r) for r in self.rows]
 
     # -- analysis -------------------------------------------------------------
     def groupby(self, *keys: str) -> GroupBy:
+        """Group rows by key columns; follow with .size(), .agg(...), or iterate."""
         return GroupBy(self, list(keys))
 
     def value_counts(self, column: str) -> "Hearth":
+        """A Hearth of each value in a column and how often it appears, most frequent first."""
         self._need(column)
         counts = self.series(column).value_counts()
         return Hearth({column: self.types.get(column), "count": KqlType.long},
                          [{column: v, "count": n} for v, n in counts.items()])
 
     def unique(self, column: str) -> list[Any]:
+        """Distinct values of a column."""
         return self.series(column).unique()
 
     def nunique(self, column: str) -> int:
+        """Number of distinct values in a column."""
         return self.series(column).nunique()
 
     def describe(self) -> "Hearth":
@@ -498,6 +545,11 @@ class Hearth:
 
     def pivot_table(self, index: str | Sequence[str], columns: str, values: str | None = None,
                     aggfunc: str | Callable[[list[Any]], Any] = "count", fill_value: Any = None) -> "Hearth":
+        """Cross-table: one row per index value, one column per value of ``columns``, cells from aggfunc.
+
+        aggfunc is 'count', 'size', 'sum', 'mean', 'median', 'min', 'max', 'std', 'nunique', 'first', 'last',
+        or a function that takes a list of values.
+        """
         idx = [index] if isinstance(index, str) else list(index)
         for c in [*idx, columns, *( [values] if values else [])]:
             self._need(c)
@@ -570,6 +622,7 @@ class Hearth:
 
     @staticmethod
     def concat(frames: Sequence["Hearth"]) -> "Hearth":
+        """Stack several Hearths into one (columns are merged by name)."""
         cols: dict[str, Any] = {}
         for f in frames:
             for c, t in f.types.items():
@@ -600,10 +653,12 @@ class Hearth:
         return self.pipe(operator)
 
     def to_view(self, store: Any, name: str) -> None:
+        """Register this Hearth as a view in a LabStore, so queries can use it by name."""
         store.create_view(name, self)
 
     # -- output ---------------------------------------------------------------
     def to_dicts(self) -> list[dict[str, Any]]:
+        """Rows as a list of dicts (copies)."""
         return [dict(r) for r in self.rows]
 
     to_records = to_dicts
@@ -629,6 +684,7 @@ class Hearth:
         return text
 
     def to_json(self, path: str | pathlib.Path | None = None) -> str:
+        """JSON with column types, so from_json gets the same types back. Writes to path if given."""
         payload = {"columns": [[c, t.value if t else None] for c, t in self.types.items()], "rows": self.rows}
         payload.update(self._json_extra())
         text = json.dumps(payload, default=_json_default, indent=1)
@@ -641,6 +697,7 @@ class Hearth:
 
     @classmethod
     def from_json(cls, path_or_text: str | pathlib.Path) -> "Hearth":
+        """Read what to_json wrote, from a path or a JSON string."""
         from .results import coerce_value
 
         p = pathlib.Path(str(path_or_text))
@@ -657,6 +714,7 @@ class Hearth:
 
     def table(self, max_rows: int = 25, max_width: int = 40, color: bool = False, title: str | None = None,
               total_width: int | None = None) -> str:
+        """The box-drawn table as a string (what show() prints)."""
         shown = self.rows[:max_rows]
         more = len(self.rows) - len(shown)
         footer = f"{len(self.rows)} row(s)" + (f", showing first {len(shown)}" if more > 0 else "")

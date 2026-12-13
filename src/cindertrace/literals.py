@@ -59,6 +59,7 @@ def ident(name: str) -> str:
 
 
 def is_plain_ident(name: str) -> bool:
+    """True if the name can be written bare in KQL (no brackets needed)."""
     return bool(_IDENT_RE.match(name))
 
 
@@ -112,6 +113,7 @@ def timespan_literal(td: _dt.timedelta) -> str:
 
 
 def datetime_literal(value: _dt.datetime | _dt.date) -> str:
+    """``datetime(2026-06-01T10:00:00Z)`` text for a datetime or date."""
     if isinstance(value, _dt.datetime):
         if value.tzinfo is not None:
             value = value.astimezone(_dt.timezone.utc).replace(tzinfo=None)
@@ -136,10 +138,12 @@ def _json_default(value: Any) -> Any:
 
 
 def dynamic_literal(value: Any) -> str:
+    """``dynamic(...)`` text for a list, dict, scalar or None."""
     return f"dynamic({json.dumps(value, default=_json_default, ensure_ascii=False)})"
 
 
 def null_literal(kql_type: KqlType | str | None = None) -> str:
+    """Typed null text such as ``long(null)``."""
     t = KqlType.parse(kql_type) if kql_type else KqlType.dynamic
     if t is KqlType.string:
         return '""'  # strings can't be null in KQL; empty is the null value

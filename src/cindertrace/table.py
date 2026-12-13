@@ -135,6 +135,7 @@ class Table(metaclass=TableMeta):
 
     @classmethod
     def column(cls, name: str) -> Column:
+        """The Column object for a name (raises if the table has no such column)."""
         try:
             return cls.columns()[name]
         except KeyError:
@@ -144,6 +145,7 @@ class Table(metaclass=TableMeta):
 
     @classmethod
     def schema(cls) -> dict[str, KqlType]:
+        """Column name -> KqlType for this table."""
         return {c.name: c.kql_type for c in cls.__columns__.values()}  # type: ignore[misc]
 
     @classmethod
@@ -168,6 +170,7 @@ def table_name(source: Any) -> str | None:
 
 
 def table_columns(source: Any) -> dict[str, KqlType] | None:
+    """The column types of a Table class/instance, or None if it isn't a known table."""
     if isinstance(source, TableMeta):
         return source.schema()
     if isinstance(source, Table) and type(source).__columns__:

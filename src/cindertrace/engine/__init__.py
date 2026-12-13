@@ -5,7 +5,8 @@
 * ``LogAnalyticsEngine`` Microsoft Sentinel / Log Analytics workspaces
 * ``KustoEngine``        Azure Data Explorer clusters (or the free personal cluster)
 
-The cloud engines import their Azure SDKs lazily, so the lab works with no extras installed.
+The cloud engines talk to their REST APIs with the standard library only (no extra packages);
+they are imported on first use.
 """
 from .base import Engine
 from .local import LabEngine

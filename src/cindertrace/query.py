@@ -119,6 +119,7 @@ class LetBlock:
         return Query(q.source, q.ops, explicit_lets=[*self.lets, *q.explicit_lets])
 
     def render(self) -> str:
+        """The let statements as KQL text, one per line."""
         return "\n".join(item.definition() for item in self.lets) + "\n"
 
     __str__ = render
@@ -208,6 +209,7 @@ class PrintSource(Source):
 
 
 def print_(*exprs: Any, **named: Any) -> PrintSource:
+    """``print``: a one-row table of expressions, e.g. ``print_(x=F.now())``; handy for testing functions."""
     return PrintSource(*exprs, **named)
 
 
@@ -265,6 +267,7 @@ class Query(Node):
         return NotImplemented
 
     def pipe(self, *operators: Any) -> "Query":
+        """Add several operators at once: ``q.pipe(a, b)`` is ``q | a | b``."""
         q = self
         for op in operators:
             q = q | op
@@ -272,10 +275,12 @@ class Query(Node):
 
     # -- tree ----------------------------------------------------------------
     def children(self) -> Iterable[Node]:
+        """The source and operators (for walking the syntax tree)."""
         return (self.source, *self.ops)
 
     @property
     def table(self) -> Any:
+        """The Table class this query starts from, or None (datatable, print, …)."""
         return getattr(self.source, "table", None)
 
     def lets(self) -> list[LetRef]:
@@ -306,6 +311,10 @@ class Query(Node):
 
     # -- output --------------------------------------------------------------
     def render(self, pretty: bool = False, inline: bool = False, indent: int = 0) -> str:  # type: ignore[override]
+        """The KQL text on one line (pretty=True for one operator per line).
+
+        inline=True leaves out the let statements, for embedding inside another query.
+        """
         parts = [self.source.render(pretty=pretty, indent=indent)]
         for op in self.ops:
             parts.append(op.render(pretty=pretty, indent=indent))
@@ -338,6 +347,7 @@ class Query(Node):
         return engine.execute(self, **kwargs)
 
     def validate(self, **kwargs: Any):
+        """Check the query against the schema; returns a ValidationReport."""
         from .validate import validate
 
         return validate(self, **kwargs)
@@ -399,6 +409,7 @@ class ExternalData(Source):
         self.props = dict(props)
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
+        """The ``externaldata (...) [uris] with (...)`` text."""
         schema = ", ".join(f"{ident(n)}:{t.value}" for n, t in self.columns.items())
         uris = ", ".join(to_literal(u) for u in self.uris)
         out = f"externaldata({schema}) [{uris}]"
@@ -437,12 +448,14 @@ class FunctionLet(LetRef, Node):
         self.value = as_query(value) if self.tabular else lit(value)
 
     def definition(self, pretty: bool = False) -> str:
+        """The ``let name = (params) { body };`` statement."""
         params = ", ".join(f"{ident(p)}:{t.value}" for p, t in self.params.items())
         body = self.value.render(pretty=pretty, inline=True, indent=1 if pretty else 0) \
             if isinstance(self.value, Query) else self.value.render()
         return f"let {ident(self.name)} = ({params}) {{ {body} }};"
 
     def render(self) -> str:
+        """The function's name, as used where it's called."""
         return ident(self.name)
 
     def __call__(self, *args: Any) -> Any:

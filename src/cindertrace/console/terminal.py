@@ -30,11 +30,13 @@ class Terminal:
 
     @staticmethod
     def read(prompt: object = "") -> str:
+        """Read a line of input after a prompt."""
         return input(str(prompt))
 
     @classmethod
     def style(cls, text: str, color: str | None = None, bg_color: str | None = None, bold: bool = False,
               underline: bool = False, dim: bool = False, stream: TextIO | None = None) -> str:
+        """Text wrapped in ANSI colour/style codes (plain text when the stream isn't a colour terminal)."""
         if not _color_enabled(stream or sys.stdout):
             return text
         c = cls._COLORS
@@ -55,6 +57,7 @@ class Terminal:
     def write(cls, *values: object, color: str | None = None, bg_color: str | None = None, bold: bool = False,
               underline: bool = False, dim: bool = False, sep: str = " ", end: str = "\n",
               file: TextIO | None = None) -> None:
+        """print() with colours and styles: ``Terminal.write('Done', color='Green', bold=True)``."""
         stream = file or sys.stdout
         text = sep.join(str(v) for v in values)
         stream.write(cls.style(text, color, bg_color, bold, underline, dim, stream) + end)
@@ -80,6 +83,11 @@ class Terminal:
 
 
 def format_cell(value: Any) -> str:
+    """How a value appears in a table cell.
+
+    None is blank, booleans are true/false, datetimes are UTC ``YYYY-MM-DD HH:MM:SS``, floats keep
+    4 significant digits, lists and dicts are compact JSON, newlines show as ``\\n``.
+    """
     if value is None:
         return ""
     if isinstance(value, bool):

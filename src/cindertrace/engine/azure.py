@@ -92,6 +92,7 @@ class LogAnalyticsEngine(_RestEngine):
 
 
 def parse_log_analytics_response(data: dict[str, Any]) -> ResultSet:
+    """Turn a Log Analytics query response into a ResultSet."""
     tables = data.get("tables") or []
     stats: dict[str, Any] = {}
     if data.get("error"):  # partial success: rows plus an error description

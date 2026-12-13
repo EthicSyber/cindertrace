@@ -2,6 +2,8 @@
 
 class TrueColors:
     # --- Foreground (Text) Colors ---
+    """24-bit colour codes (exact colours; most modern terminals)."""
+
     Red: str = "\033[38;2;220;38;38m"
     Orange: str = "\033[38;2;249;115;22m"
     Yellow: str = "\033[38;2;234;179;8m"
@@ -72,6 +74,8 @@ class Palette256Colors:
     BgBlack: str = "\033[48;5;234m"
 
 class FormattingStyles:
+    """Reset, bold, dim and underline codes."""
+
     Reset:str = "\033[0m"
     Bold:str = "\033[1m"
     Dim: str = "\033[2m"
@@ -88,6 +92,7 @@ class ColorRegistry:
 
     @classmethod
     def to_dict(cls, color_style:str = "TrueColor", include_format_styles=True):
+        """Colour name -> escape code for one palette ('TrueColor', 'StandardColor' or 'PaletteColor'), plus styles."""
         registered_style = getattr(cls, color_style, None)
 
         if registered_style is None:
@@ -104,4 +109,5 @@ class ColorRegistry:
     
     @staticmethod
     def filter_dict(dictionary, startswith_="__"):
+        """A dict without the keys that start with ``startswith_`` (used to drop dunder names)."""
         return {k:v for k,v in dictionary.items() if not str(k).startswith(startswith_)}

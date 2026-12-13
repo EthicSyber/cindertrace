@@ -121,6 +121,7 @@ class FileItem:
 
     @property
     def path(self) -> str:
+        """Full Windows path: folder plus name."""
         return f"{self.folder}\\{self.name}"
 
 
@@ -180,6 +181,7 @@ class Universe:
                         hashlib.md5(seed).hexdigest(), self.rng.randint(20_000, 90_000_000))  # noqa: S324
 
     def file_named(self, name: str) -> FileItem:
+        """The FileItem with this name (case-insensitive)."""
         for f in self.files:
             if f.name.lower() == name.lower():
                 return f
@@ -188,11 +190,18 @@ class Universe:
         return f
 
     def report_id(self) -> int:
+        """The next ReportId (increasing, so rows are unique)."""
         self._report += 1
         return self._report
 
 
 class FakeGenerator:
+    """Fills a LabStore with believable rows for every table in its schema.
+
+    Rows share one Universe of users, devices, files and emails, so joins across tables match.
+    Usually reached through ``LabStore.fake(rows=..., seed=..., days=..., now=...)``.
+    """
+
     ORDER = ["DeviceInfo", "DeviceNetworkInfo", "IdentityInfo", "EmailEvents", "EmailAttachmentInfo",
              "EmailUrlInfo", "UrlClickEvents", "EmailPostDeliveryEvents"]
 
@@ -205,6 +214,7 @@ class FakeGenerator:
 
     # -- driver --------------------------------------------------------------
     def fill(self, rows: int = 200, tables: Iterable[str] | None = None) -> None:
+        """Generate rows for the given tables (or all), in an order where lookup tables come first."""
         names = list(tables) if tables else self.store.registry.names()
         ordered = [n for n in self.ORDER if n in names] + [n for n in names if n not in self.ORDER]
         for name in ordered:
@@ -221,17 +231,20 @@ class FakeGenerator:
             self.store.add_table(name, table.schema(), self.rows_for(name, table.schema(), count))
 
     def rows_for(self, name: str, schema: dict[str, KqlType | None], count: int) -> list[dict[str, Any]]:
+        """Rows for one table (some tables have their own generator)."""
         special = getattr(self, f"_rows_{name}", None)
         if special is not None:
             return special(schema, count)
         return [self.row(name, schema, self.context(name, i)) for i in range(max(count, 0))]
 
     def ts(self) -> _dt.datetime:
+        """A random timestamp within the last ``days``, weighted toward recent times."""
         offset = self.rng.random() ** 1.3 * self.days * 86400  # skewed toward recent
         t = self.now - _dt.timedelta(seconds=offset)
         return t.replace(microsecond=self.rng.randint(0, 999) * 1000)
 
     def context(self, table: str, i: int) -> dict[str, Any]:
+        """The device, user and file one generated row is about."""
         dev = self.rng.choice(self.u.devices)
         user = self.rng.choice(dev.users) if dev.users else self.rng.choice(self.u.users)
         if dev.name.startswith("srv") and self.rng.random() < 0.3:
@@ -245,9 +258,11 @@ class FakeGenerator:
 
     # -- one row -------------------------------------------------------------
     def row(self, table: str, schema: dict[str, KqlType | None], ctx: dict[str, Any]) -> dict[str, Any]:
+        """One row: a value for every column."""
         return {col: self.value(col, t, ctx) for col, t in schema.items()}
 
     def value(self, col: str, t: KqlType | None, ctx: dict[str, Any]) -> Any:  # noqa: C901 - one big lookup
+        """A believable value for one column, given the row's context."""
         rng, u = self.rng, self.u
         dev: Device = ctx["device"]
         user: User = ctx["user"]
@@ -525,6 +540,7 @@ class FakeGenerator:
         return rows
 
     def email_row(self, schema: dict[str, Any], e: Email) -> dict[str, Any]:
+        """An EmailEvents-style row for one Email."""
         values = {
             "Timestamp": e.timestamp, "NetworkMessageId": e.network_message_id,
             "InternetMessageId": e.internet_message_id, "SenderMailFromAddress": e.sender,
@@ -607,4 +623,5 @@ def _command_line(p: FileItem, ctx: dict[str, Any], rng: random.Random) -> str:
 
 
 def random_string(rng: random.Random, n: int = 8) -> str:
+    """n random lowercase letters (for IDs)."""
     return "".join(rng.choice(string.ascii_lowercase) for _ in range(n))

@@ -1,0 +1,981 @@
+# Defender table reference
+
+Every table and column cindertrace knows, generated from `schema/data/defender.json` by
+`scripts/make_reference.py`. Refresh the JSON from a live tenant with `cindertrace schema pull`.
+
+Import a table with `from cindertrace.schema.defender import DeviceProcessEvents`; columns are
+attributes (`DeviceProcessEvents.FileName`).
+
+23 tables, 787 columns.
+
+- [AgentsInfo](#agentsinfo) (35 columns)
+- [AlertEvidence](#alertevidence) (37 columns)
+- [AlertInfo](#alertinfo) (8 columns)
+- [CloudAppEvents](#cloudappevents) (33 columns)
+- [DeviceEvents](#deviceevents) (66 columns)
+- [DeviceFileCertificateInfo](#devicefilecertificateinfo) (18 columns)
+- [DeviceFileEvents](#devicefileevents) (57 columns)
+- [DeviceImageLoadEvents](#deviceimageloadevents) (42 columns)
+- [DeviceInfo](#deviceinfo) (48 columns)
+- [DeviceLogonEvents](#devicelogonevents) (49 columns)
+- [DeviceNetworkEvents](#devicenetworkevents) (45 columns)
+- [DeviceNetworkInfo](#devicenetworkinfo) (16 columns)
+- [DeviceProcessEvents](#deviceprocessevents) (68 columns)
+- [DeviceRegistryEvents](#deviceregistryevents) (43 columns)
+- [EmailAttachmentInfo](#emailattachmentinfo) (16 columns)
+- [EmailEvents](#emailevents) (42 columns)
+- [EmailPostDeliveryEvents](#emailpostdeliveryevents) (12 columns)
+- [EmailUrlInfo](#emailurlinfo) (6 columns)
+- [EntraIdSignInEvents](#entraidsigninevents) (52 columns)
+- [EntraIdSpnSignInEvents](#entraidspnsigninevents) (19 columns)
+- [IdentityInfo](#identityinfo) (37 columns)
+- [IdentityLogonEvents](#identitylogonevents) (26 columns)
+- [UrlClickEvents](#urlclickevents) (12 columns)
+
+## AgentsInfo
+
+AI agents and their properties from various platforms.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `AgentId` | string |
+| `AgentName` | string |
+| `Platform` | string |
+| `AgentDescription` | string |
+| `Version` | string |
+| `SourceAgentId` | string |
+| `EntraAgentId` | string |
+| `EntraBlueprintId` | string |
+| `ToolsAuthenticationType` | dynamic |
+| `Permissions` | dynamic |
+| `PublishedStatus` | string |
+| `LifecycleStatus` | string |
+| `Availability` | string |
+| `CreatedDateTime` | datetime |
+| `LastPublishedDateTime` | datetime |
+| `LastUpdatedDateTime` | datetime |
+| `Owners` | dynamic |
+| `SharedWith` | dynamic |
+| `InstanceCount` | int |
+| `Instructions` | string |
+| `Model` | string |
+| `Channels` | dynamic |
+| `Capabilities` | dynamic |
+| `DeclaredDataSources` | dynamic |
+| `DeclaredTools` | dynamic |
+| `McpServers` | dynamic |
+| `Skills` | dynamic |
+| `ConnectedAgents` | dynamic |
+| `Memory` | dynamic |
+| `Triggers` | dynamic |
+| `Guardrails` | dynamic |
+| `Endpoints` | dynamic |
+| `ObservabilityId` | dynamic |
+| `RawAgentInfo` | dynamic |
+
+## AlertEvidence
+
+Files, IPs, URLs, users and devices associated with alerts.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `AlertId` | string |
+| `Title` | string |
+| `Categories` | string |
+| `AttackTechniques` | string |
+| `ServiceSource` | string |
+| `DetectionSource` | string |
+| `EntityType` | string |
+| `EvidenceRole` | string |
+| `EvidenceDirection` | string |
+| `FileName` | string |
+| `FolderPath` | string |
+| `SHA1` | string |
+| `SHA256` | string |
+| `FileSize` | long |
+| `ThreatFamily` | string |
+| `RemoteIP` | string |
+| `RemoteUrl` | string |
+| `AccountName` | string |
+| `AccountDomain` | string |
+| `AccountSid` | string |
+| `AccountObjectId` | string |
+| `AccountUpn` | string |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `LocalIP` | string |
+| `NetworkMessageId` | string |
+| `EmailSubject` | string |
+| `Application` | string |
+| `ApplicationId` | int |
+| `OAuthApplicationId` | string |
+| `ProcessCommandLine` | string |
+| `AdditionalFields` | string |
+| `RegistryKey` | string |
+| `RegistryValueName` | string |
+| `RegistryValueData` | string |
+| `Severity` | string |
+
+## AlertInfo
+
+Alerts from Defender XDR services.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `AlertId` | string |
+| `Title` | string |
+| `Category` | string |
+| `Severity` | string |
+| `ServiceSource` | string |
+| `DetectionSource` | string |
+| `AttackTechniques` | string |
+
+## CloudAppEvents
+
+Activity in cloud apps and services (Defender for Cloud Apps).
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `ActionType` | string |
+| `Application` | string |
+| `ApplicationId` | int |
+| `AccountObjectId` | string |
+| `AccountId` | string |
+| `AccountDisplayName` | string |
+| `IsAdminOperation` | bool |
+| `DeviceType` | string |
+| `OSPlatform` | string |
+| `IPAddress` | string |
+| `IsAnonymousProxy` | bool |
+| `CountryCode` | string |
+| `City` | string |
+| `Isp` | string |
+| `UserAgent` | string |
+| `ActivityType` | string |
+| `ActivityObjects` | dynamic |
+| `ObjectName` | string |
+| `ObjectType` | string |
+| `ObjectId` | string |
+| `ReportId` | string |
+| `AccountType` | string |
+| `IsExternalUser` | bool |
+| `IsImpersonated` | bool |
+| `IPTags` | dynamic |
+| `IPCategory` | string |
+| `UserAgentTags` | dynamic |
+| `RawEventData` | dynamic |
+| `AdditionalFields` | dynamic |
+| `AuditSource` | string |
+| `SessionData` | dynamic |
+| `OAuthAppId` | string |
+
+## DeviceEvents
+
+Security-control and other miscellaneous endpoint events (Defender AV, exploit protection, ASR).
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `FileName` | string |
+| `FolderPath` | string |
+| `SHA1` | string |
+| `SHA256` | string |
+| `MD5` | string |
+| `FileSize` | long |
+| `AccountDomain` | string |
+| `AccountName` | string |
+| `AccountSid` | string |
+| `RemoteUrl` | string |
+| `RemoteDeviceName` | string |
+| `ProcessId` | long |
+| `ProcessCommandLine` | string |
+| `ProcessCreationTime` | datetime |
+| `ProcessTokenElevation` | string |
+| `LogonId` | long |
+| `RegistryKey` | string |
+| `RegistryValueName` | string |
+| `RegistryValueData` | string |
+| `RemoteIP` | string |
+| `RemotePort` | int |
+| `LocalIP` | string |
+| `LocalPort` | int |
+| `FileOriginUrl` | string |
+| `FileOriginIP` | string |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+| `AdditionalFields` | dynamic |
+| `CreatedProcessSessionId` | long |
+| `IsProcessRemoteSession` | bool |
+| `ProcessRemoteSessionDeviceName` | string |
+| `ProcessRemoteSessionIP` | string |
+
+## DeviceFileCertificateInfo
+
+Certificate information of signed files.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `SHA1` | string |
+| `IsSigned` | bool |
+| `SignatureType` | string |
+| `Signer` | string |
+| `SignerHash` | string |
+| `Issuer` | string |
+| `IssuerHash` | string |
+| `CertificateSerialNumber` | string |
+| `CrlDistributionPointUrls` | string |
+| `CertificateCreationTime` | datetime |
+| `CertificateExpirationTime` | datetime |
+| `CertificateCountersignatureTime` | datetime |
+| `IsTrusted` | bool |
+| `IsRootSignerMicrosoft` | bool |
+| `ReportId` | long |
+
+## DeviceFileEvents
+
+File creation, modification, rename and deletion on endpoints.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `FileName` | string |
+| `FolderPath` | string |
+| `SHA1` | string |
+| `SHA256` | string |
+| `MD5` | string |
+| `FileOriginUrl` | string |
+| `FileOriginReferrerUrl` | string |
+| `FileOriginIP` | string |
+| `PreviousFolderPath` | string |
+| `PreviousFileName` | string |
+| `FileSize` | long |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `RequestProtocol` | string |
+| `RequestSourceIP` | string |
+| `RequestSourcePort` | int |
+| `RequestAccountName` | string |
+| `RequestAccountDomain` | string |
+| `RequestAccountSid` | string |
+| `ShareName` | string |
+| `SensitivityLabel` | string |
+| `SensitivitySubLabel` | string |
+| `IsAzureInfoProtectionApplied` | bool |
+| `ReportId` | long |
+| `AdditionalFields` | dynamic |
+
+## DeviceImageLoadEvents
+
+DLL loading events.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `FileName` | string |
+| `FolderPath` | string |
+| `SHA1` | string |
+| `SHA256` | string |
+| `MD5` | string |
+| `FileSize` | long |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+
+## DeviceInfo
+
+Machine information, including OS details.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ClientVersion` | string |
+| `PublicIP` | string |
+| `OSArchitecture` | string |
+| `OSPlatform` | string |
+| `OSBuild` | long |
+| `IsAzureADJoined` | bool |
+| `JoinType` | string |
+| `AadDeviceId` | string |
+| `LoggedOnUsers` | dynamic |
+| `RegistryDeviceTag` | string |
+| `OSVersion` | string |
+| `MachineGroup` | string |
+| `ReportId` | long |
+| `OnboardingStatus` | string |
+| `AdditionalFields` | dynamic |
+| `DeviceCategory` | string |
+| `DeviceType` | string |
+| `DeviceSubtype` | string |
+| `Model` | string |
+| `Vendor` | string |
+| `OSDistribution` | string |
+| `OSVersionInfo` | string |
+| `MergedDeviceIds` | string |
+| `MergedToDeviceId` | string |
+| `SensorHealthState` | string |
+| `IsExcluded` | bool |
+| `ExclusionReason` | string |
+| `AssetValue` | string |
+| `ExposureLevel` | string |
+| `IsInternetFacing` | bool |
+| `DeviceManualTags` | dynamic |
+| `DeviceDynamicTags` | dynamic |
+| `HardwareUuid` | string |
+| `CloudPlatforms` | dynamic |
+| `AzureVmId` | string |
+| `AzureResourceId` | string |
+| `AzureVmSubscriptionId` | string |
+| `GcpFullResourceName` | string |
+| `AwsResourceName` | string |
+| `IsTransient` | bool |
+| `OsBuildRevision` | string |
+| `HostDeviceId` | string |
+| `MitigationStatus` | dynamic |
+| `ConnectivityType` | string |
+| `DiscoverySources` | dynamic |
+
+## DeviceLogonEvents
+
+Sign-ins and other authentication events on devices.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `LogonType` | string |
+| `AccountDomain` | string |
+| `AccountName` | string |
+| `AccountSid` | string |
+| `Protocol` | string |
+| `FailureReason` | string |
+| `IsLocalAdmin` | bool |
+| `LogonId` | long |
+| `RemoteDeviceName` | string |
+| `RemoteIP` | string |
+| `RemoteIPType` | string |
+| `RemotePort` | int |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+| `AdditionalFields` | dynamic |
+
+## DeviceNetworkEvents
+
+Network connections and related events.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `RemoteIP` | string |
+| `RemotePort` | int |
+| `RemoteUrl` | string |
+| `LocalIP` | string |
+| `LocalPort` | int |
+| `Protocol` | string |
+| `LocalIPType` | string |
+| `RemoteIPType` | string |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+| `AdditionalFields` | dynamic |
+
+## DeviceNetworkInfo
+
+Network properties of devices: adapters, IPs, MACs, DNS.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `NetworkAdapterName` | string |
+| `MacAddress` | string |
+| `NetworkAdapterType` | string |
+| `NetworkAdapterStatus` | string |
+| `TunnelType` | string |
+| `ConnectedNetworks` | dynamic |
+| `DnsAddresses` | dynamic |
+| `IPv4Dhcp` | string |
+| `IPv6Dhcp` | string |
+| `DefaultGateways` | dynamic |
+| `IPAddresses` | dynamic |
+| `ReportId` | long |
+| `NetworkAdapterVendor` | string |
+
+## DeviceProcessEvents
+
+Process creation and related events.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `FileName` | string |
+| `FolderPath` | string |
+| `SHA1` | string |
+| `SHA256` | string |
+| `MD5` | string |
+| `FileSize` | long |
+| `ProcessVersionInfoCompanyName` | string |
+| `ProcessVersionInfoProductName` | string |
+| `ProcessVersionInfoProductVersion` | string |
+| `ProcessVersionInfoInternalFileName` | string |
+| `ProcessVersionInfoOriginalFileName` | string |
+| `ProcessVersionInfoFileDescription` | string |
+| `ProcessId` | long |
+| `ProcessCommandLine` | string |
+| `ProcessIntegrityLevel` | string |
+| `ProcessTokenElevation` | string |
+| `ProcessCreationTime` | datetime |
+| `AccountDomain` | string |
+| `AccountName` | string |
+| `AccountSid` | string |
+| `AccountUpn` | string |
+| `AccountObjectId` | string |
+| `LogonId` | long |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `InitiatingProcessLogonId` | long |
+| `InitiatingProcessSignerType` | string |
+| `InitiatingProcessSignatureStatus` | string |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+| `AdditionalFields` | dynamic |
+| `CreatedProcessSessionId` | long |
+| `IsProcessRemoteSession` | bool |
+| `ProcessRemoteSessionDeviceName` | string |
+| `ProcessRemoteSessionIP` | string |
+| `ProcessUniqueId` | long |
+
+## DeviceRegistryEvents
+
+Creation and modification of registry entries.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `DeviceId` | string |
+| `DeviceName` | string |
+| `ActionType` | string |
+| `RegistryKey` | string |
+| `RegistryValueType` | string |
+| `RegistryValueName` | string |
+| `RegistryValueData` | string |
+| `PreviousRegistryKey` | string |
+| `PreviousRegistryValueName` | string |
+| `PreviousRegistryValueData` | string |
+| `InitiatingProcessAccountDomain` | string |
+| `InitiatingProcessAccountName` | string |
+| `InitiatingProcessAccountSid` | string |
+| `InitiatingProcessAccountUpn` | string |
+| `InitiatingProcessAccountObjectId` | string |
+| `InitiatingProcessMD5` | string |
+| `InitiatingProcessSHA1` | string |
+| `InitiatingProcessSHA256` | string |
+| `InitiatingProcessFileName` | string |
+| `InitiatingProcessFileSize` | long |
+| `InitiatingProcessFolderPath` | string |
+| `InitiatingProcessId` | long |
+| `InitiatingProcessCommandLine` | string |
+| `InitiatingProcessCreationTime` | datetime |
+| `InitiatingProcessIntegrityLevel` | string |
+| `InitiatingProcessTokenElevation` | string |
+| `InitiatingProcessParentId` | long |
+| `InitiatingProcessParentFileName` | string |
+| `InitiatingProcessParentCreationTime` | datetime |
+| `InitiatingProcessVersionInfoCompanyName` | string |
+| `InitiatingProcessVersionInfoProductName` | string |
+| `InitiatingProcessVersionInfoProductVersion` | string |
+| `InitiatingProcessVersionInfoInternalFileName` | string |
+| `InitiatingProcessVersionInfoOriginalFileName` | string |
+| `InitiatingProcessVersionInfoFileDescription` | string |
+| `InitiatingProcessSessionId` | long |
+| `IsInitiatingProcessRemoteSession` | bool |
+| `InitiatingProcessRemoteSessionDeviceName` | string |
+| `InitiatingProcessRemoteSessionIP` | string |
+| `InitiatingProcessUniqueId` | long |
+| `ReportId` | long |
+| `AppGuardContainerId` | string |
+
+## EmailAttachmentInfo
+
+Files attached to emails.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `NetworkMessageId` | string |
+| `SenderFromAddress` | string |
+| `SenderDisplayName` | string |
+| `SenderObjectId` | string |
+| `RecipientEmailAddress` | string |
+| `RecipientObjectId` | string |
+| `FileName` | string |
+| `FileType` | string |
+| `SHA256` | string |
+| `FileSize` | long |
+| `ThreatTypes` | string |
+| `ThreatNames` | string |
+| `DetectionMethods` | string |
+| `ReportId` | string |
+| `FileExtension` | string |
+
+## EmailEvents
+
+Microsoft 365 email delivery and blocking events.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `NetworkMessageId` | string |
+| `InternetMessageId` | string |
+| `SenderMailFromAddress` | string |
+| `SenderFromAddress` | string |
+| `SenderDisplayName` | string |
+| `SenderObjectId` | string |
+| `SenderMailFromDomain` | string |
+| `SenderFromDomain` | string |
+| `SenderIPv4` | string |
+| `SenderIPv6` | string |
+| `RecipientEmailAddress` | string |
+| `RecipientObjectId` | string |
+| `Subject` | string |
+| `EmailClusterId` | long |
+| `EmailDirection` | string |
+| `DeliveryAction` | string |
+| `DeliveryLocation` | string |
+| `ThreatTypes` | string |
+| `ThreatNames` | string |
+| `DetectionMethods` | string |
+| `ConfidenceLevel` | string |
+| `BulkComplaintLevel` | int |
+| `EmailAction` | string |
+| `EmailActionPolicy` | string |
+| `EmailActionPolicyGuid` | string |
+| `AuthenticationDetails` | string |
+| `AttachmentCount` | int |
+| `UrlCount` | int |
+| `EmailLanguage` | string |
+| `Connectors` | string |
+| `OrgLevelAction` | string |
+| `OrgLevelPolicy` | string |
+| `UserLevelAction` | string |
+| `UserLevelPolicy` | string |
+| `ReportId` | string |
+| `AdditionalFields` | string |
+| `LatestDeliveryLocation` | string |
+| `LatestDeliveryAction` | string |
+| `ExchangeTransportRule` | string |
+| `ForwardingInformation` | string |
+| `EmailSize` | long |
+
+## EmailPostDeliveryEvents
+
+Actions on email after delivery (ZAP, manual remediation).
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `NetworkMessageId` | string |
+| `InternetMessageId` | string |
+| `Action` | string |
+| `ActionType` | string |
+| `ActionTrigger` | string |
+| `ActionResult` | string |
+| `RecipientEmailAddress` | string |
+| `DeliveryLocation` | string |
+| `ThreatTypes` | string |
+| `DetectionMethods` | string |
+| `ReportId` | string |
+
+## EmailUrlInfo
+
+URLs in emails.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `NetworkMessageId` | string |
+| `Url` | string |
+| `UrlDomain` | string |
+| `UrlLocation` | string |
+| `ReportId` | string |
+
+## EntraIdSignInEvents
+
+Entra ID interactive and non-interactive sign-ins (replaces AADSignInEventsBeta).
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `Application` | string |
+| `ApplicationId` | string |
+| `LogonType` | string |
+| `EndpointCall` | string |
+| `ErrorCode` | int |
+| `CorrelationId` | string |
+| `SessionId` | string |
+| `AccountDisplayName` | string |
+| `AccountObjectId` | string |
+| `AccountUpn` | string |
+| `IsExternalUser` | int |
+| `IsGuestUser` | bool |
+| `AlternateSignInName` | string |
+| `LastPasswordChangeTimestamp` | datetime |
+| `ResourceDisplayName` | string |
+| `ResourceId` | string |
+| `ResourceTenantId` | string |
+| `DeviceName` | string |
+| `OSPlatform` | string |
+| `DeviceTrustType` | string |
+| `IsManaged` | int |
+| `IsCompliant` | int |
+| `AuthenticationProcessingDetails` | string |
+| `AuthenticationRequirement` | string |
+| `TokenIssuerType` | string |
+| `RiskLevelAggregated` | int |
+| `RiskLevelDuringSignIn` | int |
+| `RiskEventTypes` | string |
+| `RiskState` | int |
+| `UserAgent` | string |
+| `ClientAppUsed` | string |
+| `Browser` | string |
+| `ConditionalAccessPolicies` | string |
+| `ConditionalAccessStatus` | int |
+| `IPAddress` | string |
+| `Country` | string |
+| `State` | string |
+| `City` | string |
+| `Latitude` | string |
+| `Longitude` | string |
+| `NetworkLocationDetails` | string |
+| `RequestId` | string |
+| `ReportId` | string |
+| `EntraIdDeviceId` | string |
+| `GatewayJA4` | string |
+| `TenantId` | string |
+| `Type` | string |
+| `SourceSystem` | string |
+| `TimeGenerated` | datetime |
+| `UniqueTokenId` | string |
+| `IsSignInThroughGlobalSecureAccess` | bool |
+
+## EntraIdSpnSignInEvents
+
+Entra ID service principal and managed identity sign-ins.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `Application` | string |
+| `ApplicationId` | string |
+| `IsManagedIdentity` | bool |
+| `ErrorCode` | int |
+| `CorrelationId` | string |
+| `ServicePrincipalName` | string |
+| `ServicePrincipalId` | string |
+| `ResourceDisplayName` | string |
+| `ResourceId` | string |
+| `ResourceTenantId` | string |
+| `IPAddress` | string |
+| `Country` | string |
+| `State` | string |
+| `City` | string |
+| `Latitude` | string |
+| `Longitude` | string |
+| `RequestId` | string |
+| `ReportId` | string |
+
+## IdentityInfo
+
+Account information from Entra ID and Active Directory.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `ReportId` | string |
+| `AccountObjectId` | string |
+| `AccountUpn` | string |
+| `OnPremSid` | string |
+| `AccountDisplayName` | string |
+| `AccountName` | string |
+| `AccountDomain` | string |
+| `Type` | string |
+| `DistinguishedName` | string |
+| `CloudSid` | string |
+| `GivenName` | string |
+| `Surname` | string |
+| `Department` | string |
+| `JobTitle` | string |
+| `EmailAddress` | string |
+| `SipProxyAddress` | string |
+| `Address` | string |
+| `City` | string |
+| `Country` | string |
+| `IsAccountEnabled` | bool |
+| `Manager` | string |
+| `Phone` | string |
+| `CreatedDateTime` | datetime |
+| `SourceProvider` | string |
+| `ChangeSource` | string |
+| `BlastRadius` | string |
+| `CompanyName` | string |
+| `DeletedDateTime` | datetime |
+| `EmployeeId` | string |
+| `OtherMailAddresses` | dynamic |
+| `RiskLevel` | string |
+| `RiskLevelDetails` | string |
+| `State` | string |
+| `Tags` | dynamic |
+| `AssignedRoles` | dynamic |
+| `TenantId` | string |
+
+## IdentityLogonEvents
+
+Authentication events from Active Directory (Defender for Identity) and online services.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `ActionType` | string |
+| `Application` | string |
+| `LogonType` | string |
+| `Protocol` | string |
+| `FailureReason` | string |
+| `AccountName` | string |
+| `AccountDomain` | string |
+| `AccountUpn` | string |
+| `AccountSid` | string |
+| `AccountObjectId` | string |
+| `AccountDisplayName` | string |
+| `DeviceName` | string |
+| `DeviceType` | string |
+| `OSPlatform` | string |
+| `IPAddress` | string |
+| `Port` | int |
+| `DestinationDeviceName` | string |
+| `DestinationIPAddress` | string |
+| `DestinationPort` | int |
+| `TargetDeviceName` | string |
+| `TargetAccountDisplayName` | string |
+| `Location` | string |
+| `ISP` | string |
+| `ReportId` | string |
+| `AdditionalFields` | dynamic |
+
+## UrlClickEvents
+
+Safe Links clicks from email, Teams and Office apps.
+
+| Column | Type |
+|---|---|
+| `Timestamp` | datetime |
+| `Url` | string |
+| `ActionType` | string |
+| `AccountUpn` | string |
+| `Workload` | string |
+| `NetworkMessageId` | string |
+| `ThreatTypes` | string |
+| `DetectionMethods` | string |
+| `IPAddress` | string |
+| `IsClickedThrough` | bool |
+| `UrlChain` | string |
+| `ReportId` | string |
