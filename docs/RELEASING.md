@@ -4,8 +4,8 @@ The name `cindertrace` was free on PyPI on 2026-12-11. Nothing is published yet.
 
 Before the first release:
 
-1. **Pick a license.** `pyproject.toml` says MIT as a placeholder; confirm it or change it, and add
-   a matching `LICENSE` file.
+1. **Licence: done.** MIT, `Copyright (c) 2026 EthicSyber`, in `LICENSE`; `pyproject.toml` lists the
+   licence and the author, and the licence file ships in the sdist and the wheel.
 2. **Check the package contents.** `python -m build`, then look inside `dist/*.whl`: no lab data,
    no notes you don't want public (the wheel has only the package; the sdist adds tests, examples and docs/TESTING.md, not your notes).
 3. **Try TestPyPI first.** Upload there, `pip install` it in a fresh environment, run

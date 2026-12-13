@@ -264,4 +264,13 @@ then run `python scripts/make_reference.py`. The logo, banners and icons are in 
 ## Status
 
 Version 0.1.0, in active development. Next: testing against a live Defender tenant, then a release
-on PyPI. The licence will be settled before the first public release.
+on PyPI.
+
+## Licence and credit
+
+cindertrace is created and maintained by **[EthicSyber](https://github.com/EthicSyber)** and released
+under the [MIT licence](LICENSE).
+
+You're free to use, change and share it, including in commercial work. The one condition: keep the
+copyright notice, `Copyright (c) 2026 EthicSyber`, and the licence text with any copy or substantial
+part of the code. If cindertrace helps your hunting, a mention or a link back is appreciated.

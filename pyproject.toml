@@ -9,13 +9,18 @@ description = "Write KQL threat hunts in Python: typed tables, safe query buildi
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
+authors = [{ name = "EthicSyber" }]
 keywords = ["kql", "kusto", "threat hunting", "defender", "sentinel", "dsl", "security"]
 classifiers = [
     "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
     "Topic :: Security",
     "Intended Audience :: Information Technology",
 ]
 dependencies = []  # everything, cloud sign-in included, is standard library only
+
+[project.urls]
+Source = "https://github.com/EthicSyber/cindertrace"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pyflakes>=3", "build>=1"]
@@ -27,7 +32,7 @@ cindertrace = "cindertrace.cli:run"
 packages = ["src/cindertrace"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src/cindertrace", "tests", "examples", "scripts", "docs", "README.md", "CHANGELOG.md", "pyproject.toml"]
+include = ["src/cindertrace", "tests", "examples", "scripts", "docs", "README.md", "CHANGELOG.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
