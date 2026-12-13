@@ -1,6 +1,13 @@
-# cindertrace
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
+    <img alt="cindertrace" src="docs/images/banner-light.png" width="640">
+  </picture>
+</p>
 
-Follow the trace.
+<p align="center"><b>Follow the trace.</b></p>
+
+# cindertrace
 
 Write KQL threat hunts in Python, with tables as classes and queries built from pipes:
 
@@ -416,6 +423,8 @@ docs/             see below
 | [docs/SCHEMA.md](docs/SCHEMA.md) | Every Defender table and column |
 | [docs/TESTING.md](docs/TESTING.md) | The three test stages: offline, Azure Data Explorer, live tenant |
 | [docs/RELEASING.md](docs/RELEASING.md) | Publishing to PyPI (later) |
+
+The logo, banners, icons and the social preview image are in `docs/images/`.
 
 `API.md`, `CLI.md` and `SCHEMA.md` are generated from the code: change the docstrings or the CLI,
 then run `python scripts/make_reference.py`.
