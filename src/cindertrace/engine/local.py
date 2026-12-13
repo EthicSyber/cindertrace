@@ -527,8 +527,8 @@ class _Run:
             seen: set[str] = set()
             for r in src:
                 v = self.ev(args[0], _Env(r))
-                if v is None or v == "":
-                    continue
+                if v is None:
+                    continue  # nulls are skipped; "" is kept, as in Kusto
                 if name.startswith("make_set"):
                     k = _hashable(v)
                     if k in seen:

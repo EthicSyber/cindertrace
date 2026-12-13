@@ -49,3 +49,12 @@ def test_lab_matches_recorded_kusto_answer(name, query, unordered):
     got = LabEngine(LabStore(registry=SchemaRegistry())).execute(query)
     assert list(got.columns) == columns
     assert rows_of(got, unordered) == rows_of(_Recorded(columns, rows), unordered)
+
+
+def test_make_set_keeps_empty_strings():
+    """Seen on a real cluster: after a leftouter join with no match, make_set(col) gives [""]."""
+    from cindertrace import F, col, datatable, summarize
+
+    q = datatable({"K": "string", "V": "string"}, [["a", ""], ["a", None], ["b", "x"]]) | summarize(S=F.make_set(col("V")), by=col("K"))
+    got = {r["K"]: r["S"] for r in LabEngine(LabStore(registry=SchemaRegistry())).execute(q).rows}
+    assert got == {"a": [""], "b": ["x"]}

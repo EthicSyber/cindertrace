@@ -40,8 +40,9 @@ def malicious_hash_spread(hashes: Iterable[str] | str, lookback: str = "30d") ->
             subjects=F.make_set(E.Subject),
             file_names=F.make_set(A.FileName),
             SenderIPs=F.make_set(E.SenderIPv4),
-            devices_with_file=F.make_set(col("FileDevice")),
-            devices_executed=F.make_set(col("ProcessDevice")),
+            # leftouter leaves "" where nothing matched; keep those out of the device lists
+            devices_with_file=F.make_set_if(col("FileDevice"), F.isnotempty(col("FileDevice"))),
+            devices_executed=F.make_set_if(col("ProcessDevice"), F.isnotempty(col("ProcessDevice"))),
             by=[A.SenderFromAddress, A.SHA256],
         )
         | sort(col("FirstSeen"))
