@@ -125,7 +125,8 @@ def test_browser_flow_with_pkce_and_state():
             with urllib.request.urlopen(back, timeout=5) as resp:
                 seen["page"] = resp.read().decode()
 
-        threading.Thread(target=visit, daemon=True).start()
+        seen["thread"] = threading.Thread(target=visit, daemon=True)
+        seen["thread"].start()
 
     entra = FakeEntra((200, token_body("browser-token")))
     cred = BrowserCredential("t", "c", open_browser=False, on_url=fake_browser, poster=entra, cache=None, wait=10)
@@ -138,6 +139,7 @@ def test_browser_flow_with_pkce_and_state():
 
     expected = base64.urlsafe_b64encode(hashlib.sha256(fields["code_verifier"].encode()).digest()).rstrip(b"=").decode()
     assert expected == seen["code_challenge"]  # the verifier matches the challenge sent to Entra
+    seen["thread"].join(5)  # sign-in can finish before the fake browser has read the page
     assert "Signed in" in seen["page"]
 
 
