@@ -19,6 +19,6 @@ jobs:
       - run: pip install -e '.[dev]' twine
       - run: python -m pyflakes src tests examples scripts
       - run: python -m pytest examples/my_hunts.py tests
-      - run: python scripts/make_reference.py --check   # generated docs match the code
-      - run: python -m build   # the package builds cleanly
-      - run: twine check --strict dist/*   # and its README renders on PyPI
+      - run: python scripts/make_reference.py --check
+      - run: python -m build
+      - run: twine check --strict dist/*

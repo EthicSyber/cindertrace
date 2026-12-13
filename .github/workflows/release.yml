@@ -1,6 +1,3 @@
-# Publish to PyPI when a version tag is pushed:  git tag v0.1.0 && git push origin v0.1.0
-# Uses PyPI trusted publishing: no token or password is stored in GitHub. One-time setup is in
-# docs/RELEASING.md.
 name: release
 
 on:
@@ -36,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
-      id-token: write   # lets PyPI confirm this workflow is the trusted publisher
+      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
