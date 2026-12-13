@@ -679,14 +679,25 @@ def infer_name(expr: Node, position: int = 1, *, grouping: bool = False) -> str:
             return f"percentile_{target}_{_num_suffix(expr.args[1])}"
         return f"{prefix}_{target}" if target else f"{prefix}_"
     if grouping:
-        name = first_column(expr)
-        if name:
-            return name
+        # Kusto keeps the column's name only through bin()-style rounding: `by bin(Timestamp, 1h)` is
+        # Timestamp, but `by tolower(User)` is Column1 (checked against a real cluster).
+        inner = expr
+        while isinstance(inner, FuncCall) and inner.name in _NAME_KEEPING and inner.args:
+            inner = inner.args[0]
+        if inner is not expr or isinstance(inner, ColumnRef):
+            return infer_name(inner, position, grouping=True)
+    if isinstance(expr, FuncCall) and expr.name in _CONVERSIONS and len(expr.args) == 1 and isinstance(expr.args[0], Index):
+        expr = expr.args[0]
     if isinstance(expr, Index):
         base = first_column(expr.base)
         if base and isinstance(expr.key, (str, int)):
             return f"{base}_{expr.key}"
     return f"Column{position}"
+
+
+_NAME_KEEPING = frozenset({"bin", "bin_at", "floor", "bin_auto"})
+_CONVERSIONS = frozenset({"tostring", "toint", "tolong", "toreal", "todouble", "todecimal", "tobool",
+                          "todatetime", "totimespan", "toguid"})
 
 
 def _num_suffix(node: Node) -> str:

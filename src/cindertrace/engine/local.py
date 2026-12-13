@@ -108,7 +108,11 @@ class LabEngine:
         run = _Run(self)
         frame = run.query(q)
         stats = {"pushdown": run.pushdowns} if run.pushdowns else {}
-        return ResultSet(frame.columns, frame.rows, query=q.render(), source=getattr(self.store, "source_name", "lab"),
+        rows = frame.rows
+        if any(t is KqlType.dynamic for t in frame.columns.values()):
+            dyn = [c for c, t in frame.columns.items() if t is KqlType.dynamic]
+            rows = [{**r, **{c: _as_returned(r.get(c)) for c in dyn}} for r in rows]
+        return ResultSet(frame.columns, rows, query=q.render(), source=getattr(self.store, "source_name", "lab"),
                          visualization=run.visualization, stats=stats)
 
     def explain(self, query: Any) -> str:
@@ -495,7 +499,7 @@ class _Run:
         if name == "countif":
             return len(where(0))
         if name in ("dcount", "count_distinct"):
-            return len({_hashable(v) for v in non_null(values())})
+            return len({_hashable(v) for v in values() if v is not None})  # "" counts, as in Kusto
         if name == "dcountif":
             sub = where(1)
             return len({_hashable(self.ev(args[0], _Env(r))) for r in sub} - {_hashable(None)})
@@ -714,7 +718,9 @@ class _Run:
                 cols.setdefault(c, t)
         rows = []
         for i, fr in enumerate(frames):
-            src_name = fr.name or f"union_arg{i}"
+            leg = tables[i - (1 if base is not None else 0)] if (base is None or i > 0) else None
+            plain = leg is not None and not getattr(leg, "ops", None) and fr.name
+            src_name = fr.name if (base is not None and i == 0) or plain else f"union_arg{i}"
             for r in fr.rows:
                 row = {c: (r[c] if c in r else _empty(cols[c])) for c in cols}
                 if withsource:
@@ -905,7 +911,10 @@ class _Run:
     def partition(self, op: Partition, f: Frame) -> Frame:
         groups: dict[str, list[dict[str, Any]]] = {}
         for r in f.rows:
-            groups.setdefault(_hashable(self.ev(op.by, _Env(r))), []).append(r)
+            key = self.ev(op.by, _Env(r))
+            if key is None:
+                continue  # Kusto leaves out the rows whose partition key is null
+            groups.setdefault(_hashable(key), []).append(r)
         cols: dict[str, Any] = {}
         rows: list[dict[str, Any]] = []
         for group_rows in groups.values():
@@ -1211,7 +1220,10 @@ class _Run:
             idx = env.index + (offset if name == "next" else -offset)
             if 0 <= idx < len(env.rows):
                 return self.ev(node.args[0], _Env(env.rows[idx], env.rows, idx))
-            return self.ev(node.args[2], env) if len(node.args) > 2 else None
+            if len(node.args) > 2:
+                return self.ev(node.args[2], env)
+            sample = self.ev(node.args[0], env)  # this row's value tells the type
+            return "" if isinstance(sample, str) else None
         if name == "row_number":
             start = self.ev(node.args[0], env) if node.args else 1
             return env.index + start
@@ -1261,6 +1273,27 @@ def _normalize(value: Any, kql_type: KqlType | None = None) -> Any:
         return sorted(value, key=str)
     if value is None and kql_type is KqlType.string:
         return ""
+    return value
+
+
+def _as_returned(value: Any) -> Any:
+    """Dates and timespans inside dynamic values come back from Kusto as text; match that."""
+    if isinstance(value, list):
+        return [_as_returned(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _as_returned(v) for k, v in value.items()}
+    if isinstance(value, _dt.datetime):
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=_dt.timezone.utc)
+        v = value.astimezone(_dt.timezone.utc)
+        return v.strftime("%Y-%m-%dT%H:%M:%S.") + f"{v.microsecond:06d}0Z"
+    if isinstance(value, _dt.timedelta):
+        ticks = round(value.total_seconds() * 10_000_000)
+        sign, ticks = ("-" if ticks < 0 else ""), abs(ticks)
+        secs, frac = divmod(ticks, 10_000_000)
+        days, secs = divmod(secs, 86400)
+        text = f"{sign}{f'{days}.' if days else ''}{secs // 3600:02d}:{secs % 3600 // 60:02d}:{secs % 60:02d}"
+        return text + (f".{frac:07d}" if frac else "")
     return value
 
 

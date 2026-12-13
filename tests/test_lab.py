@@ -174,7 +174,7 @@ def test_distinct_count_serialize_window(lab):
     assert len(run(lab, L | distinct(Host))) == 3
     assert run(lab, L | count()).scalar() == 4
     rs = run(lab, L | sort(Ts.asc()) | serialize(n=F.row_number(), nxt=F.next_(User)) | project(col("N"), col("Nxt")))
-    assert rs.rows[0] == {"N": 1, "Nxt": "alice"} and rs.rows[-1]["Nxt"] is None
+    assert rs.rows[0] == {"N": 1, "Nxt": "alice"} and rs.rows[-1]["Nxt"] == ""  # past the end: "" for strings, as in Kusto
 
 
 def test_make_series(lab):
