@@ -54,3 +54,11 @@ def test_links_between_docs_resolve():
             elif anchor and dest in anchors and anchor not in anchors[dest]:
                 broken.append(f"{path.name}: {target} (no such heading)")
     assert not broken, "\n".join(broken)
+
+
+def test_version_is_the_same_everywhere():
+    import cindertrace
+
+    # a regex rather than tomllib, which Python 3.10 doesn't have
+    version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M).group(1)
+    assert cindertrace.__version__ == version, "update __version__ in src/cindertrace/__init__.py too"

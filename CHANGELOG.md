@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.0: first release on PyPI
+
+Since the start of the project:
 
 - `cindertrace adx upload / tables / drop`: put the lab's fake Defender data, planted attacks
   included, into an Azure Data Explorer test database as real tables (only in its own `cindertrace` folder).
@@ -17,15 +19,13 @@
 - MIT licence (`LICENSE`, Copyright (c) 2026 EthicSyber); author and licence in the package metadata.
 - New README (story, quick start, a worked hunt), `docs/QUICKSTART.md`, `docs/COOKBOOK.md`, logo and banners.
 
-## 0.1.0 (2026-12-11): first official version
-
-The start of cindertrace.
+### The start of cindertrace (2026-12-11)
 
 - Query building: tables as classes, pipe syntax and method chaining, escaped literals, let hoisting,
   let-functions, multi-assignment, ~40 tabular operators.
 - Validation: column tracking through every step, join keys, aggregation checks, lint for time filters,
   `has` vs `contains`, join kinds.
-- Lab: an interpreter with Kusto semantics, ~190 functions and all 42 aggregations, linked fake
+- Lab: an interpreter with Kusto semantics, ~200 functions and all 42 aggregations, linked fake
   Defender data, planted attack scenarios.
 - Data layer: Hearth tables, views, CSV mapping, SQLite store with exact filter pushdown.
 - Engines: Defender XDR advanced hunting, Sentinel / Log Analytics, Azure Data Explorer, all over

@@ -8,6 +8,18 @@ You need Python 3.10 or newer and git.
 ## 1. Install
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install cindertrace
+cindertrace --version
+```
+
+cindertrace has no dependencies, so that one package is all that gets installed. In a new terminal
+window, activate the environment again with `source .venv/bin/activate`.
+
+**To work on cindertrace itself** (or to run its tests), install from the repository instead:
+
+```bash
 git clone https://github.com/EthicSyber/cindertrace.git
 cd cindertrace
 python3 -m venv .venv
@@ -17,9 +29,6 @@ pytest
 ```
 
 `pytest` should finish with everything passed and some tests skipped; the skipped ones need Azure.
-cindertrace itself has no dependencies; the `dev` extra only adds the test tools.
-
-In a new terminal window, activate the environment again with `source .venv/bin/activate`.
 
 ## 2. Run a hunt from the command line
 

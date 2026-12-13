@@ -55,9 +55,8 @@ cindertrace is built around that idea:
 ## Quick start
 
 ```bash
-git clone https://github.com/EthicSyber/cindertrace.git && cd cindertrace
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e '.[dev]'
+pip install cindertrace
 
 cindertrace hunts                                          # the built-in hunts
 cindertrace show office_spawning_shell                     # the KQL a hunt builds
@@ -65,7 +64,8 @@ cindertrace lab office_spawning_shell --scenario phishing  # run it on fake data
 ```
 
 Then write your first hunt: **[the full quick start](docs/QUICKSTART.md)** takes about fifteen minutes
-and needs no Azure account.
+and needs no Azure account. To work on cindertrace itself, clone the repository and
+`pip install -e '.[dev]'` instead.
 
 ## Following a trace
 
