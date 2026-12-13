@@ -293,3 +293,12 @@ def test_hearth_access(stores):
     rs = LabEngine(mem).execute(T | take(2))
     assert type(rs.to_hearth()) is cindertrace.Hearth
     assert not hasattr(cindertrace, "DataFrame")
+
+
+def test_vertical_show():
+    from cindertrace import Hearth
+
+    h = Hearth.from_records([{"Host": "ws-1", "Cmd": "x" * 120, "Empty": ""}, {"Host": "ws-2", "Cmd": "y", "Empty": None}])
+    text = h.vertical(max_rows=1)
+    assert "── row 1 of 2" in text and "x" * 120 in text and "Empty :" in text and "1 more row(s)" in text
+    assert "Empty" not in h.vertical(skip_empty=True)

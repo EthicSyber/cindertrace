@@ -667,11 +667,38 @@ class Hearth:
     def _footer_extra(self) -> str:
         return ""
 
-    def show(self, max_rows: int = 25, max_width: int = 40, title: str | None = None, file: TextIO | None = None) -> None:
+    def show(self, max_rows: int = 25, max_width: int = 40, title: str | None = None, file: TextIO | None = None,
+             *, vertical: bool = False, skip_empty: bool = False) -> None:
+        """Print as a table, or with vertical=True one `Column: value` block per row (for wide results).
+
+        skip_empty=True leaves out empty and null values in the vertical view.
+        """
         from .console.terminal import _color_enabled
 
         stream = file or sys.stdout
+        if vertical:
+            stream.write(self.vertical(max_rows, title=title, skip_empty=skip_empty, color=_color_enabled(stream)))
+            return
         stream.write(self.table(max_rows, max_width, color=_color_enabled(stream), title=title) + "\n")
+
+    def vertical(self, max_rows: int = 25, *, title: str | None = None, skip_empty: bool = False,
+                 color: bool = False) -> str:
+        """Each row as aligned `Column: value` lines, values in full."""
+        dim, bold, reset = ("\033[2m", "\033[1m", "\033[0m") if color else ("", "", "")
+        width = max((len(c) for c in self.columns), default=0)
+        out = [f"{bold}{title}{reset}"] if title else []
+        for n, row in enumerate(self.rows[:max_rows], 1):
+            out.append(f"{dim}── row {n} of {len(self.rows)} {'─' * 30}{reset}")
+            for c in self.columns:
+                value = row.get(c)
+                if skip_empty and (value is None or value == "" or value == [] or value == {}):
+                    continue
+                out.append(f"{bold}{c.rjust(width)}{reset} : {format_cell(value)}")
+        if len(self.rows) > max_rows:
+            out.append(f"{dim}… {len(self.rows) - max_rows} more row(s){reset}")
+        if not self.rows:
+            out.append("(no rows)")
+        return "\n".join(out) + "\n"
 
     def __repr__(self) -> str:
         return (f"<{type(self).__name__} {len(self.rows)} rows x {len(self.types)} cols: "
