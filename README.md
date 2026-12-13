@@ -7,336 +7,184 @@
 
 <p align="center"><b>Follow the trace.</b></p>
 
+<p align="center">
+  Write KQL threat hunts in Python, prove them against planted attacks, then run them on Kusto and Defender.
+</p>
+
+<p align="center">
+  <a href="docs/QUICKSTART.md">Quick start</a> ·
+  <a href="#following-a-trace">Following a trace</a> ·
+  <a href="docs/COOKBOOK.md">Cookbook</a> ·
+  <a href="docs/REFERENCE.md">Reference</a> ·
+  <a href="docs/CLI.md">CLI</a> ·
+  <a href="docs/API.md">API</a>
+</p>
+
 # cindertrace
 
-Write KQL threat hunts in Python, with tables as classes and queries built from pipes:
+## The story
 
-- **Typed tables** for the Defender XDR advanced hunting schema (23 tables, ~790 columns), with autocomplete and "did you mean" on typos.
-- **Safe query building.** Every value is escaped, so an IOC list pasted from a ticket can't break the query.
-- **Static checks** before anything runs, such as a column dropped by an earlier `project`, `count_` vs your alias, a join key missing on one side, or a hunt with no time filter.
-- **A local lab.** A Python interpreter for the same query tree runs your hunts against linked fake data (or data you snapshot from your tenant), and you can plant attack scenarios with known IOCs.
-- **Connectors** for Defender XDR (Microsoft Graph `runHuntingQuery`), Sentinel / Log Analytics, and Azure Data Explorer, all returning the same `ResultSet`.
-- **Results you can work with.** Boxed terminal tables, `check()` against IOC lists, `compare()` against a baseline, CSV/JSON export.
+Every intrusion burns something. Long after the fire, small things are left behind: a burst of failed
+logons at 3 a.m., a document that started a shell, one connection to a server nobody recognises.
+On their own they are **cinders**, small and easy to miss. Hunting is noticing them, and following
+the **trace** from each one back to what started it.
 
-Everything uses only Python's standard library, including the Microsoft sign-in and the cloud connectors. There is nothing else to install.
+cindertrace is built around that idea:
+
+- **Cinders** are the signals your hunts pull out of the telemetry.
+- **The trace** is the path between them: from an email to a file, a process, a connection.
+- **The hearth** is where results gather so you can turn them over. Every result comes back as a
+  `Hearth`, a table you can filter, group and pivot in Python.
+- **The lab** is a controlled burn: fake Defender telemetry with planted attacks, so you know what a
+  good hunt should find before you aim it at a real tenant.
+
+## What it gives you
+
+- **Hunts as Python.** Defender tables are classes and columns are attributes, so queries are built
+  from pipes (`Table | where(...) | summarize(...)`) and become readable KQL with `.kql()`.
+- **Checks before anything runs.** A misspelt column, a column dropped two steps earlier or a missing
+  time filter is caught on your machine, not after a round trip.
+- **An offline lab that follows Kusto's rules,** so a hunt that finds the planted attack in the lab
+  finds it on a real cluster too. The two are compared by the tests.
+- **One way to run everywhere:** the lab, Azure Data Explorer, Defender XDR advanced hunting and
+  Sentinel, each returning the same kind of result.
+- **Results you can work with:** IOC checks, baseline comparisons, CSV/JSON export, and the vertical
+  view for wide rows.
+- **No dependencies.** Only Python's standard library, sign-in to Microsoft included.
+
+## Quick start
 
 ```bash
-pip install -e .                 # everything
-pip install -e '.[dev]' && pytest   # plus the tools to run the tests
+git clone https://github.com/EthicSyber/cindertrace.git && cd cindertrace
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e '.[dev]'
+
+cindertrace hunts                                          # the built-in hunts
+cindertrace show office_spawning_shell                     # the KQL a hunt builds
+cindertrace lab office_spawning_shell --scenario phishing  # run it on fake data with a planted attack
 ```
 
-## A first hunt
+Then write your first hunt: **[the full quick start](docs/QUICKSTART.md)** takes about fifteen minutes
+and needs no Azure account.
+
+## Following a trace
+
+Here is a whole hunt in the lab, the way you would work an incident: one signal, then each answer
+leading to the next question. The attack is planted but not printed, so you hunt it blind. The
+lab's clock is fixed, so you'll see these exact results.
 
 ```python
-from cindertrace import F, col, sort, summarize, where
-from cindertrace.schema.defender import DeviceLogonEvents as L
-
-failed = (
-    L
-    | where(L.Timestamp > F.ago("10d"), L.ActionType == "LogonFailed")
-    | summarize(failures=F.count(), sources=F.make_set(L.RemoteIP), by=[L.DeviceName, L.AccountName])
-    | where(col("Failures") > 3)
-    | sort(col("Failures"))
-)
-print(failed.kql())
-```
-
-```kql
-DeviceLogonEvents
-| where Timestamp > ago(10d) and ActionType == "LogonFailed"
-| summarize Failures = count(), Sources = make_set(RemoteIP) by DeviceName, AccountName
-| where Failures > 3
-| sort by Failures desc
-```
-
-Run it without a tenant:
-
-```python
+import base64
+from cindertrace import F, hunts, project, where
 from cindertrace.engine import LabEngine
-from cindertrace.lab import LabStore, plant_bruteforce
-
-store = LabStore.fake(rows=500)        # linked, seeded fake telemetry for every table
-plant_bruteforce(store)                # 25 failures for administrator from 203.0.113.77
-failed.run(LabEngine(store)).show()
-```
-
-## Writing queries
-
-**Tables** are classes. The class is the table, so you don't need to instantiate it:
-
-```python
-from cindertrace import Table, Column
-
-class DeviceLogonEvents(Table):
-    Timestamp = Column("datetime", "When the event was recorded")
-    DeviceName = Column("string")
-    ip = Column("string", name="RemoteIP")      # Python name -> KQL name
-
-class SigninLogs(Table):                         # any Sentinel / custom table
-    __tablename__ = "SigninLogs"
-    ...
-
-Table("Custom_CL") | take(10)                    # ad-hoc table, no schema
-```
-
-**Conditions.** Python can't overload `and`/`or`/`not`, so use `&`, `|` and `~`, and wrap each comparison in parentheses (Python binds `&` tighter than `==`). Several arguments to `where()` are joined with `and`:
-
-```python
-where((L.LogonType == "Network") | (L.LogonType == "RemoteInteractive"), ~L.AccountName.startswith("svc"))
-```
-
-| Python | KQL |
-|---|---|
-| `c == "x"`, `c != "x"` | `==`, `!=` (case-sensitive) |
-| `c.ieq("x")`, `c.ine("x")` | `=~`, `!~` |
-| `c == None` | `isnull(c)` |
-| `c.has("x")`, `c.has("x", case_sensitive=True, negate=True)` | `has`, `!has_cs` |
-| `c.contains / startswith / endswith / hasprefix / hassuffix` | same, with the same flags |
-| `c.has_any("a", "b")`, `c.has_all(...)` | `has_any (...)` |
-| `c.in_([...])`, `c.in_ci(...)`, `c.not_in(...)` | `in`, `in~`, `!in` (list, `let`, or subquery) |
-| `c.between(a, b)` | `between (a .. b)` |
-| `c.matches_regex(r"...")` | `matches regex` |
-| `c["Key"]`, `c[0]` | dynamic access |
-| `c.bin("1h")`, `c.tostring()`, `c.to("long")`, `c.extract(rx, 1)` | functions |
-| `c.count() / dcount() / make_set() / min() / max() / ...` | aggregations |
-| `c.alias("Name")`, `c.asc()`, `c.desc(nulls="last")` | naming / sort keys |
-
-**Functions** live on `F`: `F.ago("7d")`, `F.datetime("2026-05-01T10:00Z")`, `F.iff(...)`, `F.case(...)`, `F.coalesce(...)`, `F.strcat(...)`, `F.split(x, "@")[0]`, `F.arg_max(T.Timestamp)` (`*` by default), `F.percentiles(x, 50, 95)`... Anything not wrapped still works: `F.series_decompose_anomalies(x)` renders as is.
-
-**Operators**: `where`, `project`, `project_away` (wildcards), `project_keep`, `project_rename`, `project_reorder`, `extend`, `summarize`, `sort`/`order_by`, `top`, `top_nested`, `top_hitters`, `take`/`limit`, `sample`, `sample_distinct`, `distinct`, `count`, `join`, `lookup`, `union`, `mv_expand`, `mv_apply`, `partition`, `parse`, `make_series`, `serialize`, `search`, `find`, `evaluate` (with `bag_unpack`, `pivot`, `narrow` helpers), `render`, `getschema`, `as_`, plus sources `datatable`, `externaldata`, `range_`, `print_`, `search`, `find`, `union`.
-
-**Method chaining** works too, if you prefer it or want autocomplete after the dot. It builds the same query as the pipe form:
-
-```python
-L.where(L.Timestamp > F.ago("1d")).summarize(F.count(), by=L.DeviceName).top(5, col("count_"))
-```
-
-Every operator is available as a method. The chart operator is `.render_chart(...)`, because `.render()` returns the query text.
-
-**More operators**, briefly:
-
-```python
-from cindertrace import (bag_unpack, externaldata, find, let_function, mv_apply, nested,
-                         partition, pivot, search, top, top_nested)
-
-D | partition(D.DeviceName, top(3, D.Timestamp))                  # latest 3 events per device
-D | top_nested(nested(5, D.DeviceName), nested(3, D.ActionType))  # top 5 devices, top 3 actions each
-D | mv_apply(s=D.Scores, to_type="long", on=[top(1, col("S"))])  # best element per row
-D | bag_unpack(D.AdditionalFields)                                # property bag -> columns
-find(FE.SHA256 == h, tables=[DeviceProcessEvents, DeviceFileEvents])   # one condition, many tables
-search("mimikatz", tables=[DeviceProcessEvents])                  # free-text term search
-
-iocs = externaldata({"Ip": "string"}, "https://intel.example/ips.csv", format="csv")
-D | where(D.RemoteIP.in_(iocs))
-
-is_admin_port = let_function("IsAdminPort", {"port": "long"}, lambda p: p.in_(22, 3389, 5985))
-D | where(is_admin_port(D.RemotePort))       # renders `let IsAdminPort = (port:long) { ... };`
-
-# Functions that return several values: (Flags, Score, Baseline) = series_decompose_anomalies(...)
-D | extend(F.series_decompose_anomalies(col("Counts")).alias(("Flags", "Score", "Baseline")))
-```
-
-Naming rules worth knowing:
-
-- Keyword names become PascalCase (`first_seen=` becomes `FirstSeen`, `failures=` becomes `Failures`). Use `.alias("exact_name")` for anything else.
-- Python doesn't allow `name=value` before positional arguments, so use `.alias()` when the column order matters: `project(T.A.alias("X"), T.B)`.
-- Unnamed aggregates get KQL's names: `count_`, `dcount_DeviceName`, `set_FileName`, `max_Timestamp`.
-
-**Joins** default to `kind="inner"`. KQL's own default, `innerunique`, silently keeps one left row per key, which has burned many hunts. Pass `kind=None` for KQL's behavior. Keys can be a shared column, `(left_col, right_col)` tuples, or `left(A) == right(B)`:
-
-```python
-from cindertrace.schema.defender import EmailEvents as E, IdentityInfo as I
-
-# Same person, different column names on each side.
-E | join(I | project(I.AccountUpn, I.Department), on=[(E.RecipientEmailAddress, I.AccountUpn)], kind="leftouter")
-```
-
-Right-side columns that clash get KQL's `1` suffix (`DeviceName1`), and the validator and the lab both know it.
-
-**let** statements are hoisted for you: reference a `let` anywhere and its definition (and anything it depends on) lands at the top:
-
-```python
-from cindertrace import F, let, take, where
-from cindertrace.schema.defender import DeviceFileEvents as FE
-
-bad = let("MaliciousFileHashes", ["<sha256>", "<sha256>"])
-recent = let("RecentFiles", FE | where(FE.Timestamp > F.ago("1d")))
-q = recent | where(FE.SHA256.in_ci(bad)) | take(50)
-```
-
-The original `let({...}) + Table | ...` form still works.
-
-## Checking before you run
-
-```python
-report = q.validate()
-print(report)        # ERROR / WARNING / INFO lines, each tied to a pipe step
-report.ok            # False if any errors
-```
-
-It catches unknown columns (with suggestions), columns removed by an earlier step, join keys missing on either side, non-aggregates in `summarize`, `render` not last, type mismatches (`LogonId == "abc"`, `Timestamp > "2026-01-01"`), a missing time filter, `contains` where `has` is faster, and joins with no `kind`. Every engine validates before sending and refuses to send a query with errors.
-
-## The lab
-
-```python
 from cindertrace.lab import LabStore, plant_phishing_attachment
-from cindertrace.engine import LabEngine
-from cindertrace import hunts
+from cindertrace.schema.defender import DeviceFileEvents as File, DeviceNetworkEvents as Net
 
-store = LabStore.fake(rows=500, seed=7)           # deterministic per seed
-phish = plant_phishing_attachment(store)          # docm mailed to 3 users, opened, encoded PowerShell, C2
-print(phish)                                      # IOCs + victims + what was planted
-engine = LabEngine(store)
-
-rs = hunts.malicious_hash_spread([phish.iocs["sha256"]]).run(engine)
-rs.check("SHA256", [phish.iocs["sha256"]]).show()
+store = LabStore.fake(rows=500, seed=7)
+plant_phishing_attachment(store)
+lab = LabEngine(store)
 ```
 
-- **Linked data.** Users, devices, files, IPs and emails are shared across tables, so `EmailAttachmentInfo` hashes can appear in `DeviceFileEvents`, and every `DeviceId` exists in `DeviceInfo`.
-- **Your own data.** Use `store.add_table(name, columns, rows)`, `store.insert(...)`, `store.load_csv(...)`, or `store.snapshot(DefenderEngine(...), DeviceLogonEvents | where(...))` to copy a slice of your tenant into the lab. `store.save("lab/")` and `LabStore.load("lab/")` persist it.
-- **Kusto semantics where hunts depend on them:**
-  - `has` is a whole-term match and `contains` a substring match.
-  - String operators are case-insensitive unless you use `_cs`; `==` is case-sensitive.
-  - Comparisons with null are false, and long/long division truncates.
-  - `innerunique` de-duplicates the left side.
-  - Sort puts nulls first for `asc` and last for `desc`.
-  - `ago()` uses the store's pinned `now`, so results are reproducible.
-- **Coverage.** The lab runs every operator the DSL has except `render` (kept as a chart hint), plus about 190 scalar functions and all 42 aggregations. That includes window functions (`row_window_session`, `row_cumsum`, `next`/`prev`, ranks), IP functions (`ipv4_is_in_any_range`, `has_ipv4`, ...), date math, dynamic arrays/bags/sets, and the common `series_*` functions.
-- **Approximations.** `series_decompose_anomalies`, `series_decompose` and `series_outliers` use a simpler method than Kusto: linear trend, optional fixed seasonality, and Tukey fences. They flag the same kind of spikes, but the scores won't match Kusto's exactly. `evaluate` supports `bag_unpack`, `pivot` and `narrow`; ML plugins like `autocluster` only render.
-- **externaldata** works offline. Register what a URL should return with `store.register_external(url, rows_or_local_path)`, or point it at a local CSV/TSV/JSON file.
-- **Unsupported pieces** raise `LabUnsupportedError` naming what's missing, so the lab never guesses. Raw KQL text can't run in the lab.
-
-## Results
+**1. A cinder: an Office app starting a shell.**
 
 ```python
-rs.show()                                   # boxed, colored table (NO_COLOR respected)
-rs.check("RemoteIP", iocs)                  # hits and misses
-rs.compare(yesterday, key="DeviceName")     # added / removed / changed
-rs.assert_matches([{...}])                  # for unit-testing your hunts
-rs.to_csv("out.csv"); rs.to_json("out.json")
-rs["DeviceName"]; rs.first(); rs.scalar()
+signal = hunts.office_spawning_shell().run(lab)
+signal.show(vertical=True)
+```
+```
+                  DeviceName : ws-1296.contoso.local
+                 AccountName : awilson
+                      Parent : winword.exe
+                       Child : powershell.exe
+          ProcessCommandLine : powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBi…
+InitiatingProcessCommandLine : "WINWORD.EXE" /n "Invoice_88213.docm"
 ```
 
-In Jupyter, a `ResultSet` renders as an HTML table.
+Word started PowerShell with a hidden window and an encoded command, while `Invoice_88213.docm` was
+open. Normal documents don't do that.
 
-## Hearth
-
-Every `ResultSet` is a `Hearth`, cindertrace's own table for working with results: where the embers collect. It covers the moves hunting needs:
+**2. What was it told to do?**
 
 ```python
-from cindertrace import Hearth, col, where, summarize, F
-
-h = rs                                             # or Hearth.from_csv(...), store.hearth("Table")
-h[h["Failures"] > 10]                              # boolean masks, combine with & | ~
-h[h["DeviceName"].isin(watchlist)]
-h.groupby("DeviceName").agg(total=("Failures", "sum"), users=("AccountName", "nunique"))
-h.pivot_table(index="DeviceName", columns="LogonType", aggfunc="count", fill_value=0)
-h.merge(owners, on="DeviceName", how="left")       # inner | left | right | outer
-h.assign(domain=lambda r: r["Upn"].split("@")[1])  # or an expression: assign(upper=col("User").toupper())
-h.sort_values("Failures", ascending=False).head(10)
-h.describe(); h.value_counts("ActionType"); h.drop_duplicates(["DeviceName"]); h.fillna(0)
-
-# cindertrace operators work on a Hearth too, with full KQL semantics:
-h | where(col("Failures") > 10) | summarize(F.count(), by=col("DeviceName"))
+payload = hunts.encoded_powershell().run(lab).first()["Payload"]
+print(base64.b64decode(payload).decode("utf-16-le"))
+```
+```
+IEX (New-Object Net.WebClient)
 ```
 
+A download cradle: fetch code from the internet and run it straight from memory.
 
-## Views
-
-A view is a named table that other queries read like any table:
+**3. Where did it go?** Follow the device to its network connections.
 
 ```python
-store.create_view("FailedLogons", L | where(L.ActionType == "LogonFailed"))   # re-runs on each read
-store.create_view("Watchlist", Hearth.from_csv("watchlist.csv"))             # a fixed table
-Table("FailedLogons") | summarize(F.count(), by=col("DeviceName"))
-store.materialize("FailedLogons")          # freeze the current rows as a real table
-validate(query, store.schema())            # views and stored tables are checked too
+device = signal.first()["DeviceName"]
+(Net | where(Net.Timestamp > F.ago("7d"), Net.DeviceName == device,
+             Net.InitiatingProcessFileName.ieq("powershell.exe"))
+     | project(Net.Timestamp, Net.RemoteIP, Net.RemoteUrl)).run(lab).show()
+```
+```
+│ 2026-05-27 11:23:54 │ 40.183.220.94  │ login.microsoftonline.com │
+│ 2026-05-31 09:14:36 │ 185.220.101.47 │ cdn-update-check.net      │
 ```
 
-## CSV mapping
+Five seconds after the shell started, it reached `cdn-update-check.net`. The first row is ordinary
+traffic from days before; telling the two apart is the job.
 
-Load CSVs whose headers and formats don't match the table:
+**4. Where did the document come from, and who else has it?** Take its hash back to email.
 
 ```python
-from cindertrace.lab import Col, CsvMapping
-
-mapping = CsvMapping.for_table(DeviceLogonEvents, columns={
-    "When": Col("Timestamp", format="%m/%d/%Y %I:%M:%S %p"),
-    "Computer": "DeviceName",
-    "Domain\\User": Col("AccountName", transform=lambda v: v.split("\\")[-1]),
-}, defaults={"ActionType": "LogonSuccess"})
-print(mapping.report("export.csv"))        # what matched, what was ignored, what stays empty
-store.load_csv("DeviceLogonEvents", "export.csv", mapping=mapping)
-store.load_csv("DeviceLogonEvents", "portal_export.csv", mapping="auto")   # match headers, type values
+sha = (File | where(File.DeviceName == device, File.FileName.endswith(".docm"))
+            | project(File.SHA256)).run(lab).first()["SHA256"]
+hunts.malicious_hash_spread([sha]).run(lab).show(vertical=True)
+```
+```
+SenderFromAddress : billing@invoices-fabrikarn.com
+       Recipients : ["avery.wilson@contoso.com","avery.silva@contoso.com","harper.nguyen@contoso.com"]
+         Subjects : ["Overdue invoice #88213 - action required"]
+        SenderIPs : ["45.61.137.12"]
+  DevicesWithFile : ["ws-1296.contoso.local"]
 ```
 
-Headers you don't map are matched automatically when they only differ in case, spaces or punctuation ("Device Name" → `DeviceName`).
-- **Types:** values are converted to each column's type: numbers (with commas), booleans (`yes`/`no`/`1`/`0`), dates (ISO, common US formats, an explicit `format`, or `unix`/`unix_ms`), JSON.
-- **Bad values:** a value that doesn't convert stops the load with its line and column, or becomes null with `errors="null"`.
-- **Time zones:** dates without a time zone are read as UTC unless you pass `timezone=`.
-- **From the CLI:** `cindertrace csv DeviceLogonEvents export.csv` prints the report.
-- **Output:** `CsvExport` controls CSV output: which columns, renames, and the date format.
+**5. The trace, end to end.** One invoice email reached three people; only one opened it; Word
+started a hidden PowerShell that downloaded and ran code from `185.220.101.47`. The next questions
+write themselves: block the sender and the C2, check the other two mailboxes, isolate `ws-1296`.
 
-## SQLite lab
+Every query above is plain KQL underneath (`.kql()` prints it), so the same hunt runs unchanged on a
+Kusto cluster or in Defender. The lab also has a brute-force scenario; try finding it with the hunts
+in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 
-`SqliteStore` is the same lab with its tables in a SQLite file (`sqlite3` comes with Python). Everything above works unchanged: fake data, scenarios, snapshots, CSV mapping, views, every query.
+## How it fits together
 
-```python
-from cindertrace.lab import SqliteStore
-
-store = SqliteStore("lab.db")                       # ":memory:" also works
-LabStore.fake(rows=20000).copy_into(store)          # or snapshot / load_csv straight into it
-rs = hunts.bruteforce().run(LabEngine(store))
-rs.stats["pushdown"]                                # the SQL that did the filtering
+```
+  your hunt, in Python        tables, operators, F functions
+          │
+          ▼
+        Query ──► validate ──► KQL text (.kql())
+          │
+          ├──► LabEngine           offline: fake, CSV or saved data, Kusto's rules
+          ├──► KustoEngine         Azure Data Explorer (the free cluster works)
+          ├──► DefenderEngine      Defender XDR advanced hunting
+          └──► LogAnalyticsEngine  Sentinel / Log Analytics
+                    │
+                    ▼
+          ResultSet (a Hearth) ──► show, check IOCs, compare, group, pivot, export
 ```
 
-- **It persists.** Tables, types and the pinned `now` are kept in the file, so reopening the lab gives the same answers.
-- **Pushdown.** Leading `where()` filters run inside SQLite, so non-matching rows never reach Python. A condition is pushed only when its SQL gives exactly the lab's answer, nulls included. `has`, `contains` and the other string operators use the lab's own functions inside SQL, so they match exactly too. Anything else stays in Python. 228 tests include a differential test comparing pushdown with Python on 60 tricky conditions. `store.explain("T", condition)` shows the split.
-- **Map existing SQL tables.** Point cindertrace at tables other tools made, with renames, types and conversions:
-
-  ```python
-  store.map_table("auth_log", "AuthLog", {
-      "Timestamp": ("ts", "datetime", "unix"), "DeviceName": "host", "Success": ("ok", "bool"),
-  })
-  ```
-
-  Mapped tables are read-only to cindertrace. Unmapping never drops your table.
-- **Raw SQL** when you want it: `store.sql("SELECT ...")` returns a Hearth.
-- **CLI:** `cindertrace lab bruteforce --sqlite lab.db` creates and fills the database on first use and reuses it after.
-
-## Your tenant
-
-**Sign-in** is built in (`cindertrace.auth`) and works against your own app registration (docs/TESTING.md walks through creating one):
-
-| Credential | When |
-|---|---|
-| `BrowserCredential(tenant_id, client_id)` | you, at your desk: opens the browser, returns to `http://localhost` (PKCE) |
-| `DeviceCodeCredential(tenant_id, client_id)` | you, on a machine without a browser: shows a code to enter on any device |
-| `SecretCredential(tenant_id, client_id, secret)` | unattended jobs, with application permissions |
-
-`credential_from_env()` picks one from `CINDERTRACE_TENANT_ID`, `CINDERTRACE_CLIENT_ID` and, optionally, `CINDERTRACE_CLIENT_SECRET`. Tokens are refreshed automatically. Refresh tokens are kept in `~/.cindertrace/tokens.json`, readable only by you; `cindertrace logout` deletes it, and `CINDERTRACE_TOKEN_CACHE=off` stops it being written. `cindertrace login` signs in ahead of time.
-
-**Defender XDR advanced hunting** (Graph `POST /security/runHuntingQuery`, permission `ThreatHunting.Read.All`):
-
-```python
-from cindertrace.auth import BrowserCredential
-from cindertrace.engine import DefenderEngine
-
-engine = DefenderEngine(BrowserCredential("<tenant-id>", "<client-id>"))
-rs = hunts.bruteforce(threshold=10).run(engine, timespan="7d")
-```
-
-The engine retries on 429 throttling, turns timestamps into `datetime`, and refuses control commands (`.drop`, `.set`...). It only runs queries.
-
-**Sentinel / Log Analytics**: `LogAnalyticsEngine(workspace_id, credential)` (Log Analytics API, `Data.Read`). **Azure Data Explorer**: `KustoEngine(cluster_url, database, credential)` (Azure Data Explorer, `user_impersonation`). A free Data Explorer cluster needs only a Microsoft account and is the first stage of testing.
-
-**Testing against the real engines.** `tests/integration` runs the same queries in the lab and on Data Explorer or Defender and compares the answers. See docs/TESTING.md.
-
-**Keeping schemas true to your tenant.** Microsoft adds columns over time. `cindertrace schema pull DeviceEvents DeviceLogonEvents -o tenant.json` runs `getschema` for each table, and `cindertrace schema gen tenant.json -o tenant_tables.py` turns that into Table classes. The bundled schema came from the Microsoft Learn reference and already uses `EntraIdSignInEvents`, which replaced `AADSignInEventsBeta`.
+| Part | What it does | Read more |
+|---|---|---|
+| **Query building** | Tables as classes, operators you pipe into, `F` functions, lets, joins | [Cookbook: writing queries](docs/COOKBOOK.md#writing-queries) |
+| **Validation** | Follows columns through every step; errors stop the query | [Cookbook: checking](docs/COOKBOOK.md#checking-before-you-run) |
+| **The lab** | Fake data with planted attacks, your CSVs, saved snapshots, SQLite | [Reference: the lab](docs/REFERENCE.md#8-the-lab) |
+| **Engines** | Lab, Data Explorer, Defender, Sentinel; read-only by design | [Reference: engines](docs/REFERENCE.md#6-running-queries-engines) |
+| **Hearth** | Every result is one: filter, group, pivot, merge, save | [Cookbook: Hearth](docs/COOKBOOK.md#hearth) |
+| **Sign-in** | Microsoft Entra ID with the standard library; browser, device code or secret | [Reference: Azure](docs/REFERENCE.md#9-azure-sign-in-clusters-and-tenants) |
+| **Hunt library** | Fifteen ready hunts for email, endpoint and identity | [below](#hunt-library) |
+| **CLI** | `show`, `check`, `lab`, `run`, `login`, `schema`, `adx`, `csv` | [CLI.md](docs/CLI.md) |
 
 ## Hunt library
 
-`cindertrace.hunts` is a set of parameterized hunts (each returns a Query):
+`cindertrace.hunts` holds parameterised hunts; each returns a Query:
 
 | Hunt | What it does |
 |---|---|
@@ -346,42 +194,26 @@ The engine retries on 429 throttling, turns timestamps into `datetime`, and refu
 | `file_on_disk`, `file_origin`, `file_execution(file_name)` | evidence on disk → download origin → was it opened (pivots by hash automatically) |
 | `office_spawning_shell`, `encoded_powershell` | macro follow-through, `-enc` payloads extracted |
 | `last_logon_devices(account)`, `conditional_access_blocks(upn)` | identity lookups |
-| `bruteforce`, `logon_burst`, `logons_after_malware_email` | the DeviceLogonEvents notes' queries |
+| `bruteforce`, `logon_burst`, `logons_after_malware_email` | password guessing, logon spikes, logons right after a malware email |
 
-Write your own the same way and decorate with `@hunt(tables=[...])` to list them in the CLI.
 
-## CLI
+`cindertrace hunts` lists them with their parameters. Write your own as a function decorated with
+`@hunt(tables=[...])` and the CLI and tests pick it up; [the quick start](docs/QUICKSTART.md#4-make-it-a-reusable-hunt)
+shows how.
 
-```bash
-cindertrace hunts                                     # list hunts with parameters
-cindertrace show malicious_hash_spread -p hashes='["abc","def"]'
-cindertrace check path/to/my_hunts.py:suspicious      # validate your own query, exit 1 on errors
-cindertrace lab office_spawning_shell --scenario phishing --save lab/
-cindertrace lab my_hunts.py:suspicious --load lab/ --check DeviceName=ws-1,ws-2 --csv hits.csv
-cindertrace run bruteforce --engine defender --timespan 7d --tenant-id <id>
-cindertrace schema tables | pull | gen
-cindertrace adx upload --scenario phishing            # fake Defender data into your test database
-cindertrace adx tables | drop
-```
+## Tested against the real thing
 
-`python -m cindertrace ...` works too.
+The lab is only useful if it gives Kusto's answers, so the tests compare the two:
 
-## Moving from the original project
+| Stage | What runs | Status |
+|---|---|---|
+| Offline | the whole library, the lab, sign-in and the REST engines against fake servers | passing |
+| Azure Data Explorer | 44 single-feature queries and all 15 hunts, in the lab and on a real cluster, compared | 44/44 and 15/15 match |
+| Defender XDR tenant | sign-in, schema drift, every hunt, the same 44 comparisons | next |
 
-| Before | Now |
-|---|---|
-| `DeviceEvents = DeviceEventsSchema()` then pipe | pipe straight off the class: `DeviceEvents \| where(...)` (instances still work) |
-| `Column()` with no type | `Column("string")` / `Column(str)`; types drive checks and the lab |
-| shared `SchemaRegistry.X` columns | still fine: each table gets its own bound copy |
-| operators returned strings | they return nodes; `str(query)` / `query.kql()` give the text |
-| values wrapped in `'...'` unescaped | double-quoted and escaped |
-| `sort(..., order=["dsc"])` | `dsc` is accepted and becomes `desc`; `T.Col.asc()` also works |
-| `extend(start_time=...)` → `StartTime` | same, and now applies to every keyword name |
-| `join_kind("inner", q, on=col)` | still works; `join(q, on=..., kind=...)` is the main form |
-| `let({...}) + Table \| ...` | still works; plain `let("Name", value)` references hoist themselves |
-| `countif(col, " > 10")` | `F.countif(T.Col > 10)`, matching KQL's `countif(predicate)` |
-| `datatable(columns, rows)` | same idea; the `isinstance(value, None)` crash is gone |
-| `Terminal.write(q, color="Red")` | same API; `Terminal.kql(q)` adds syntax coloring |
+Every difference the real cluster turned up is fixed in the lab and kept as an offline test. The
+Kusto behaviours worth knowing are listed in [the reference](docs/REFERENCE.md#10-kusto-behaviours-the-lab-copies);
+how to run each stage is in [TESTING.md](docs/TESTING.md).
 
 ## Layout
 
@@ -415,16 +247,21 @@ docs/             see below
 
 ## Documentation
 
-| File | What's in it |
+| Read this | When you want |
 |---|---|
-| [docs/REFERENCE.md](docs/REFERENCE.md) | How cindertrace works: concepts, the lab, Kusto behaviours, workflows, conventions |
-| [docs/CLI.md](docs/CLI.md) | Every `cindertrace` command and option, with examples; environment variables; scripts |
-| [docs/API.md](docs/API.md) | Every class, function and method in the library |
-| [docs/SCHEMA.md](docs/SCHEMA.md) | Every Defender table and column |
-| [docs/TESTING.md](docs/TESTING.md) | The three test stages: offline, Azure Data Explorer, live tenant |
-| [docs/RELEASING.md](docs/RELEASING.md) | Publishing to PyPI (later) |
-
-The logo, banners, icons and the social preview image are in `docs/images/`.
+| [docs/QUICKSTART.md](docs/QUICKSTART.md) | to install and write a first hunt |
+| [docs/COOKBOOK.md](docs/COOKBOOK.md) | an example for a specific thing: joins, lets, CSVs, SQLite, your tenant |
+| [docs/REFERENCE.md](docs/REFERENCE.md) | to understand how it works: the lab, Kusto behaviours, workflows, conventions |
+| [docs/CLI.md](docs/CLI.md) | every command and option |
+| [docs/API.md](docs/API.md) | every class, function and method |
+| [docs/SCHEMA.md](docs/SCHEMA.md) | every Defender table and column |
+| [docs/TESTING.md](docs/TESTING.md) | to test offline, on a free Azure cluster, or in your tenant |
+| [docs/RELEASING.md](docs/RELEASING.md) | to publish to PyPI |
 
 `API.md`, `CLI.md` and `SCHEMA.md` are generated from the code: change the docstrings or the CLI,
-then run `python scripts/make_reference.py`.
+then run `python scripts/make_reference.py`. The logo, banners and icons are in `docs/images/`.
+
+## Status
+
+Version 0.1.0, in active development. Next: testing against a live Defender tenant, then a release
+on PyPI. The licence will be settled before the first public release.

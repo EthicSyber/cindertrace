@@ -1548,7 +1548,7 @@ Was the file opened or run? Matches by hash (executables) or command line (docum
 
 #### `file_on_disk`
 
-Did the file land on a machine, get renamed or deleted? (query_endpoints: evidence on disk)
+Did the file land on a machine, get renamed or deleted? The evidence on disk.
 
 - **Parameters:** `file_name`, `lookback` *(optional)*
 - **Tables:** `DeviceFileEvents`

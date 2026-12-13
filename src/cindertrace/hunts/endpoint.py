@@ -13,7 +13,7 @@ SHELLS = ["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe",
 
 @hunt(tables=["DeviceFileEvents"], mitre=["T1105"], tags=["endpoint", "file"])
 def file_on_disk(file_name: str, lookback: str = "1d") -> Query:
-    """Did the file land on a machine, get renamed or deleted? (query_endpoints: evidence on disk)"""
+    """Did the file land on a machine, get renamed or deleted? The evidence on disk."""
     FE = DeviceFileEvents
     return (FE | where(FE.Timestamp > F.ago(lookback), FE.FileName.ieq(file_name))
                | project(FE.Timestamp, FE.DeviceName, FE.ActionType, FE.FolderPath, FE.SHA256,
