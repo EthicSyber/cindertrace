@@ -6,6 +6,7 @@
   fractions (`...50.7688641Z`) were left as text, or lost when a lab was saved, loaded or put in
   SQLite. The parser now reads only the fraction's digits. `F.datetime()` accepts Kusto's form too.
   New tests in `tests/test_dates.py`.
+- Python 3.14 is tested in CI and listed as supported.
 - `docs/SETUP.md`: step-by-step setup for the free Azure Data Explorer cluster and a Defender
   tenant (Entra app registration), for macOS, Linux and Windows, with notices at each step that
   commonly goes wrong and a troubleshooting table.
