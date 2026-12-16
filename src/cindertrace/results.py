@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import re
 import sys
 from dataclasses import dataclass, field
 from typing import Any, Iterable, Mapping, Sequence, TextIO
@@ -171,15 +172,19 @@ def coerce_value(value: Any, kql_type: KqlType | None) -> Any:
     return value
 
 
+_FRACTION = re.compile(r"\.(\d+)")
+
+
 def parse_datetime(text: str) -> _dt.datetime:
     """Parse the datetime text Kusto returns (7 fractional digits, trailing Z) to a UTC datetime."""
-    s = text.strip().replace("Z", "+00:00")
-    # .NET gives 7 fractional digits; Python takes at most 6.
-    if "." in s:
-        head, _, tail = s.partition(".")
-        frac = "".join(ch for ch in tail if ch.isdigit())
-        rest = tail[len(frac):]
-        s = f"{head}.{frac[:6].ljust(6, '0')}{rest}"
+    s = text.strip()
+    if s[-1:] in ("Z", "z"):
+        s = s[:-1] + "+00:00"
+    # .NET gives 7 fractional digits; Python 3.10 takes exactly 3 or 6. Only the digits
+    # straight after the "." are the fraction: an offset like +00:00 must stay as it is.
+    match = _FRACTION.search(s)
+    if match:
+        s = f"{s[:match.start()]}.{match.group(1)[:6].ljust(6, '0')}{s[match.end():]}"
     value = _dt.datetime.fromisoformat(s)
     if value.tzinfo is None:
         value = value.replace(tzinfo=_dt.timezone.utc)

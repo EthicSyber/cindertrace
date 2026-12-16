@@ -28,10 +28,10 @@ def timespan(value: str | _dt.timedelta | int | float) -> Expr:
 def datetime(value: str | _dt.datetime | _dt.date) -> Expr:
     """A datetime literal. Strings are parsed as ISO 8601 so they can't inject KQL."""
     if isinstance(value, str):
-        text = value.strip().replace("Z", "+00:00")
+        from .results import parse_datetime
         try:
-            value = _dt.datetime.fromisoformat(text)
-        except ValueError:
+            value = parse_datetime(value)
+        except (ValueError, IndexError):
             raise KqlValueError(f"Not an ISO 8601 datetime: {value!r}") from None
     return Literal(value, KqlType.datetime)
 
