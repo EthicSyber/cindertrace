@@ -171,6 +171,6 @@ rs.to_csv("failures.csv")                     # or to_json(), check(), compare()
 | Follow a whole attack, step by step | [README: Following a trace](../README.md#following-a-trace) |
 | How to write every kind of query | [COOKBOOK.md](COOKBOOK.md) |
 | How cindertrace works, and the Kusto behaviours it copies | [REFERENCE.md](REFERENCE.md) |
-| Run your hunts on a real Kusto cluster, free | [TESTING.md, stage 1](TESTING.md#stage-1-azure-data-explorer-free) |
-| Run them in your Defender tenant | [TESTING.md, stage 2](TESTING.md#stage-2-live-tenant-defender-xdr) |
+| Run your hunts on a real Kusto cluster, free | [SETUP.md, path A](SETUP.md#4-path-a-a-free-azure-data-explorer-cluster) |
+| Run them in your Defender tenant (Entra app setup) | [SETUP.md, path B](SETUP.md#5-path-b-your-defender-tenant) |
 | Every command, function and table | [CLI.md](CLI.md), [API.md](API.md), [SCHEMA.md](SCHEMA.md) |

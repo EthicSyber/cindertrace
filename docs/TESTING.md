@@ -23,7 +23,8 @@ and the REST engines (against fake responses). Integration tests show as skipped
 
 For a live tenant (stage 2) cindertrace signs in through your own app registration. You need an
 Entra ID tenant where you can register apps (your work tenant may need IT's approval). The free
-Data Explorer cluster (stage 1) doesn't need one: see the shortcut there.
+Data Explorer cluster (stage 1) doesn't need one: see the shortcut there. [SETUP.md](SETUP.md) walks
+through both step by step, with notices where setup usually goes wrong, on Windows as well as macOS and Linux.
 
 1. **Microsoft Entra admin center → App registrations → New registration.**
    Name it `cindertrace`, "Accounts in this organizational directory only".

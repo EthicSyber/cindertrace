@@ -403,11 +403,11 @@ cindertrace signs in to Microsoft Entra ID itself, with no extra packages:
 Which app to sign in through:
 
 - **Free Data Explorer cluster:** no app registration needed. Use tenant `organizations` and the
-  public client ID of Microsoft's own Kusto tools (see [TESTING.md](TESTING.md#stage-1-azure-data-explorer-free)).
+  public client ID of Microsoft's own Kusto tools (see [SETUP.md, path A](SETUP.md#4-path-a-a-free-azure-data-explorer-cluster)).
 - **Defender in your tenant:** your own app registration (Mobile and desktop platform, redirect
   `http://localhost`, public client flows on) with the delegated Microsoft Graph permission
   `ThreatHunting.Read.All`, approved by an admin. Keep its settings in a separate file such as
-  `.env.work`.
+  `.env.work`. [SETUP.md, path B](SETUP.md#5-path-b-your-defender-tenant) has every step.
 
 ### Fake Defender data in a cluster
 

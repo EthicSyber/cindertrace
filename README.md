@@ -250,6 +250,7 @@ docs/             see below
 | Read this | When you want |
 |---|---|
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | to install and write a first hunt |
+| [docs/SETUP.md](docs/SETUP.md) | to connect to a free Azure cluster or your Defender tenant, step by step (Entra app included) |
 | [docs/COOKBOOK.md](docs/COOKBOOK.md) | an example for a specific thing: joins, lets, CSVs, SQLite, your tenant |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | to understand how it works: the lab, Kusto behaviours, workflows, conventions |
 | [docs/CLI.md](docs/CLI.md) | every command and option |
@@ -263,8 +264,8 @@ then run `python scripts/make_reference.py`. The logo, banners and icons are in 
 
 ## Status
 
-Version 0.1.0, in active development. Next: testing against a live Defender tenant, then a release
-on PyPI.
+Version 0.1.0 on PyPI, in active development. Tested against a free Azure Data Explorer cluster
+(every parity case and hunt) and a live Defender tenant.
 
 ## Licence and credit
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `docs/SETUP.md`: step-by-step setup for the free Azure Data Explorer cluster and a Defender
+  tenant (Entra app registration), for macOS, Linux and Windows, with notices at each step that
+  commonly goes wrong and a troubleshooting table.
+
 ## 0.1.0: first release on PyPI
 
 Since the start of the project:
