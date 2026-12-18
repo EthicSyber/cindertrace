@@ -224,7 +224,9 @@ registrations** (under *Entra ID*, or *Identity → Applications* in older menus
 **New registration**.
 
 - Name: `cindertrace` (anything you'll recognise).
-- Supported account types: **Accounts in this organizational directory only**.
+- Supported account types: **Accounts in this organizational directory only**. (If your admin center
+  offers *Multiple Entra ID tenants* with a list of allowed tenants, allowing only your own tenant
+  works the same way; single-tenant is simpler.)
 - Leave the redirect URI empty for now and select **Register**.
 
 Copy the **Application (client) ID** and **Directory (tenant) ID** from the Overview page.
@@ -269,13 +271,52 @@ permissions →** `ThreatHunting.Read.All` → **Add permissions**. Then **Grant
 > of as you.
 
 **6. (Recommended) Limit who can use the app.** In **Enterprise applications** (next to App registrations), open `cindertrace`,
-go to **Properties**, set **Assignment required?** to **Yes**, and save. Then under **Users and
-groups**, add only yourself (and anyone else who should hunt with it). Others in the tenant are refused
-at sign-in.
+go to **Properties**, and set:
 
-**7. Check your account can hunt.** The account you sign in with needs a role that can run advanced
-hunting. A simple test: if you can open **Advanced hunting** in the Defender portal (security.microsoft.com) with
-that account and run a query, cindertrace will work too.
+- **Enabled for users to sign-in?** **Yes**
+- **Assignment required?** **Yes**
+- **Visible to users?** **No** (keeps it out of the My Apps portal; it's a tool, not an app people open)
+
+Save, then under **Users and groups**, add only the account you hunt with. Everyone else in the tenant,
+administrators included, is refused at sign-in with `AADSTS50105`.
+
+> [!IMPORTANT]
+> **Make sure the account you assign is your everyday account, not an administrator account.** The
+> app needs nothing more than a read-only hunting role on that account (step 7).
+
+**7. Give your account a read-only hunting role.** The account you sign in with needs permission to run
+advanced hunting, and nothing more. In the Defender portal (security.microsoft.com), with an account
+that can manage roles:
+
+1. Open **Permissions** (under *System* or *Settings*, depending on your portal) → **Microsoft Defender
+   XDR** → **Roles** → **Create custom role**.
+2. Name it, for example `Threat hunting (read-only)`, and select **Next**.
+3. Choose **Select custom permissions** and check only what your hunts need:
+
+   | Permission | Gives you | Needed for |
+   |---|---|---|
+   | Security operations → Security data → **Security data basics (read)** | the hunting tables: devices, identities, alerts | every hunt (required) |
+   | Security posture → Posture management → **Vulnerability management (read)** | the `DeviceTvm*` vulnerability tables | hunts on vulnerabilities and exposure (optional) |
+   | Security operations → Raw data → **Email & collaboration metadata (read)** | `EmailEvents`, `EmailUrlInfo` and the other email tables | phishing hunts, such as the built-in ones on email (optional) |
+
+4. On **Assignments**, select **Add assignment**: add your account, leave the data sources as
+   Defender pre-selects them, and leave device groups and identity scopes at **All**. Then **Add**,
+   **Next**, **Save**.
+
+> [!IMPORTANT]
+> **Make sure every permission you check ends in "(read)".** The role should let you look, never act:
+> no response actions, no settings, no live response.
+
+> [!TIP]
+> Leaving the scopes at **All** doesn't widen what you can do, only what you can see; the read-only
+> permissions still decide that. Narrow scopes hide rows from your hunts, which looks like "no
+> results" rather than an error. Identity scopes affect only the `Identity*` tables.
+
+If your tenant hasn't switched on Defender XDR's own permissions (unified RBAC), use the Entra role
+**Security Reader** instead; it is read-only too.
+
+A quick test: if you can open **Advanced hunting** in the Defender portal with that account and run
+`DeviceInfo | take 5`, cindertrace will work too.
 
 **8. Write `.env.work` and sign in.**
 
@@ -313,6 +354,11 @@ q.run(DefenderEngine()).show()
 ```
 
 It prints the KQL it sends and then up to five of your devices. If you see them, setup is done.
+
+**10. Switch the app off between hunting sessions (optional).** If you hunt only now and then, go to
+**Enterprise applications** → `cindertrace` → **Properties** and set **Enabled for users to sign-in?**
+to **No** when you're done, and back to **Yes** next time. While it's off, nobody can sign in through
+it, you included, and saved sign-ins stop working (`AADSTS7000112`). Run `cindertrace logout` too.
 
 ## 6. Your first live hunt
 
@@ -410,6 +456,9 @@ Try it on fake data first: swap `DefenderEngine()` for `LabEngine(store)` as in
 | `AADSTS500113: No reply address is registered` | the app has no desktop redirect URI | [Path B, step 2](#5-path-b-your-defender-tenant): add *Mobile and desktop applications* with `http://localhost` |
 | a request for admin approval, or "consent required" | the permission isn't granted | [Path B, step 4](#5-path-b-your-defender-tenant): an administrator grants admin consent |
 | `AADSTS7000218` ... `client_assertion` or `client_secret` | public client flows are off | [Path B, step 3](#5-path-b-your-defender-tenant): Allow public client flows = Yes |
+| `AADSTS50105` ... not assigned to a role for the application | the account isn't assigned to the app | [Path B, step 6](#5-path-b-your-defender-tenant): add it under *Users and groups* |
+| `AADSTS7000112` ... application is disabled | sign-in for the app is switched off | [Path B, step 10](#5-path-b-your-defender-tenant): set *Enabled for users to sign-in* to Yes |
+| email or `DeviceTvm*` tables are missing, or "tables not available to you" | the hunting role doesn't include them | [Path B, step 7](#5-path-b-your-defender-tenant): add the optional permission |
 | a 403 from Graph after signing in | your account can't run advanced hunting, or the permission is Application instead of Delegated | [Path B, steps 4 and 7](#5-path-b-your-defender-tenant) |
 | `Entity ID '...' of kind 'Database' was not found` | wrong database name | copy the name from the Data Explorer tree into `CINDERTRACE_ADX_DATABASE` |
 | a setting is "required" though you wrote it in `.env` | the file isn't loaded in this window | [section 3](#3-loading-settings-into-a-terminal); check with `echo` |
