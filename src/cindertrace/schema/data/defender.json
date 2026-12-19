@@ -177,14 +177,6 @@
      "datetime"
     ],
     [
-     "InitiatingProcessIntegrityLevel",
-     "string"
-    ],
-    [
-     "InitiatingProcessTokenElevation",
-     "string"
-    ],
-    [
      "InitiatingProcessParentId",
      "long"
     ],
@@ -267,6 +259,10 @@
     [
      "ProcessRemoteSessionIP",
      "string"
+    ],
+    [
+     "InitiatingProcessLogonId",
+     "long"
     ]
    ]
   },
@@ -777,6 +773,10 @@
     [
      "AdditionalFields",
      "dynamic"
+    ],
+    [
+     "AppGuardContainerId",
+     "string"
     ]
    ]
   },
@@ -1710,6 +1710,22 @@
     [
      "DiscoverySources",
      "dynamic"
+    ],
+    [
+     "DeviceRoles",
+     "string"
+    ],
+    [
+     "DlpInfo",
+     "string"
+    ],
+    [
+     "FirmwareVersions",
+     "string"
+    ],
+    [
+     "RestrictedDeviceSecurityOperations",
+     "string"
     ]
    ]
   },
@@ -2342,6 +2358,14 @@
     [
      "AdditionalFields",
      "dynamic"
+    ],
+    [
+     "LastSeenForUser",
+     "dynamic"
+    ],
+    [
+     "UncommonForUser",
+     "dynamic"
     ]
    ]
   },
@@ -2493,7 +2517,43 @@
      "dynamic"
     ],
     [
-     "TenantId",
+     "CriticalityLevel",
+     "int"
+    ],
+    [
+     "GroupMembership",
+     "dynamic"
+    ],
+    [
+     "IdentityEnvironment",
+     "string"
+    ],
+    [
+     "IdentityId",
+     "string"
+    ],
+    [
+     "OnPremObjectId",
+     "string"
+    ],
+    [
+     "PrivilegedEntraPimRoles",
+     "dynamic"
+    ],
+    [
+     "RiskScore",
+     "int"
+    ],
+    [
+     "RiskScoreUpdateTime",
+     "datetime"
+    ],
+    [
+     "SourceProviders",
+     "dynamic"
+    ],
+    [
+     "UserAccountControl",
      "string"
     ]
    ]
@@ -2686,22 +2746,6 @@
      "string"
     ],
     [
-     "TenantId",
-     "string"
-    ],
-    [
-     "Type",
-     "string"
-    ],
-    [
-     "SourceSystem",
-     "string"
-    ],
-    [
-     "TimeGenerated",
-     "datetime"
-    ],
-    [
      "UniqueTokenId",
      "string"
     ],
@@ -2789,6 +2833,26 @@
     [
      "ReportId",
      "string"
+    ],
+    [
+     "GatewayJA4",
+     "string"
+    ],
+    [
+     "IsConfidentialClient",
+     "bool"
+    ],
+    [
+     "SessionId",
+     "string"
+    ],
+    [
+     "UniqueTokenId",
+     "string"
+    ],
+    [
+     "UserAgent",
+     "string"
     ]
    ]
   },
@@ -2825,6 +2889,10 @@
     ],
     [
      "AttackTechniques",
+     "string"
+    ],
+    [
+     "SentinelWorkspaceIds",
      "string"
     ]
    ]
@@ -2979,6 +3047,30 @@
     [
      "Severity",
      "string"
+    ],
+    [
+     "CloudPlatform",
+     "string"
+    ],
+    [
+     "CloudResource",
+     "string"
+    ],
+    [
+     "ResourceID",
+     "string"
+    ],
+    [
+     "ResourceType",
+     "string"
+    ],
+    [
+     "SubscriptionId",
+     "string"
+    ],
+    [
+     "SentinelWorkspaceIds",
+     "string"
     ]
    ]
   },
@@ -3042,7 +3134,7 @@
      "string"
     ],
     [
-     "Isp",
+     "ISP",
      "string"
     ],
     [
@@ -3116,6 +3208,18 @@
     [
      "OAuthAppId",
      "string"
+    ],
+    [
+     "AppInstanceId",
+     "int"
+    ],
+    [
+     "LastSeenForUser",
+     "dynamic"
+    ],
+    [
+     "UncommonForUser",
+     "dynamic"
     ]
    ]
   },

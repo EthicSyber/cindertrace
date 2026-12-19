@@ -94,8 +94,21 @@ def parse_hunting_response(data: dict[str, Any]) -> ResultSet:
     for raw_row in data.get("results") or data.get("Results") or []:
         # Some responses lower-case the first letter of keys; match case-insensitively.
         lookup = {k.lower(): v for k, v in raw_row.items()}
-        rows.append({c: coerce_value(raw_row.get(c, lookup.get(c.lower())), t) for c, t in columns.items()})
+        rows.append({c: _without_annotations(coerce_value(raw_row.get(c, lookup.get(c.lower())), t))
+                     for c, t in columns.items()})
     return ResultSet(columns, rows, source="defender")
+
+
+def _without_annotations(value: Any) -> Any:
+    """Remove Graph's ``@odata.*`` keys from dynamic values, at any depth.
+
+    Graph labels each dynamic value with ``"@odata.type": "#microsoft.graph.security.dynamicColumnValue"``,
+    so an empty bag ``{}`` would otherwise arrive as a one-key dict that no other engine returns."""
+    if isinstance(value, dict):
+        return {k: _without_annotations(v) for k, v in value.items() if not k.startswith("@odata.")}
+    if isinstance(value, list):
+        return [_without_annotations(v) for v in value]
+    return value
 
 
 def _retry_after(headers: dict[str, str], attempt: int) -> float:

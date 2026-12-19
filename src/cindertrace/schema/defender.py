@@ -86,6 +86,12 @@ class AlertEvidence(Table):
     RegistryValueName = Column('string')
     RegistryValueData = Column('string')
     Severity = Column('string')
+    CloudPlatform = Column('string')
+    CloudResource = Column('string')
+    ResourceID = Column('string')
+    ResourceType = Column('string')
+    SubscriptionId = Column('string')
+    SentinelWorkspaceIds = Column('string')
 
 class AlertInfo(Table):
     """Alerts from Defender XDR services."""
@@ -99,6 +105,7 @@ class AlertInfo(Table):
     ServiceSource = Column('string')
     DetectionSource = Column('string')
     AttackTechniques = Column('string')
+    SentinelWorkspaceIds = Column('string')
 
 class CloudAppEvents(Table):
     """Activity in cloud apps and services (Defender for Cloud Apps)."""
@@ -118,7 +125,7 @@ class CloudAppEvents(Table):
     IsAnonymousProxy = Column('bool')
     CountryCode = Column('string')
     City = Column('string')
-    Isp = Column('string')
+    ISP = Column('string')
     UserAgent = Column('string')
     ActivityType = Column('string')
     ActivityObjects = Column('dynamic')
@@ -137,6 +144,9 @@ class CloudAppEvents(Table):
     AuditSource = Column('string')
     SessionData = Column('dynamic')
     OAuthAppId = Column('string')
+    AppInstanceId = Column('int')
+    LastSeenForUser = Column('dynamic')
+    UncommonForUser = Column('dynamic')
 
 class DeviceEvents(Table):
     """Security-control and other miscellaneous endpoint events (Defender AV, exploit
@@ -186,8 +196,6 @@ class DeviceEvents(Table):
     InitiatingProcessId = Column('long')
     InitiatingProcessCommandLine = Column('string')
     InitiatingProcessCreationTime = Column('datetime')
-    InitiatingProcessIntegrityLevel = Column('string')
-    InitiatingProcessTokenElevation = Column('string')
     InitiatingProcessParentId = Column('long')
     InitiatingProcessParentFileName = Column('string')
     InitiatingProcessParentCreationTime = Column('datetime')
@@ -209,6 +217,7 @@ class DeviceEvents(Table):
     IsProcessRemoteSession = Column('bool')
     ProcessRemoteSessionDeviceName = Column('string')
     ProcessRemoteSessionIP = Column('string')
+    InitiatingProcessLogonId = Column('long')
 
 class DeviceFileCertificateInfo(Table):
     """Certificate information of signed files."""
@@ -294,6 +303,7 @@ class DeviceFileEvents(Table):
     IsAzureInfoProtectionApplied = Column('bool')
     ReportId = Column('long')
     AdditionalFields = Column('dynamic')
+    AppGuardContainerId = Column('string')
 
 class DeviceImageLoadEvents(Table):
     """DLL loading events."""
@@ -394,6 +404,10 @@ class DeviceInfo(Table):
     MitigationStatus = Column('dynamic')
     ConnectivityType = Column('string')
     DiscoverySources = Column('dynamic')
+    DeviceRoles = Column('string')
+    DlpInfo = Column('string')
+    FirmwareVersions = Column('string')
+    RestrictedDeviceSecurityOperations = Column('string')
 
 class DeviceLogonEvents(Table):
     """Sign-ins and other authentication events on devices."""
@@ -787,10 +801,6 @@ class EntraIdSignInEvents(Table):
     ReportId = Column('string')
     EntraIdDeviceId = Column('string')
     GatewayJA4 = Column('string')
-    TenantId = Column('string')
-    Type = Column('string')
-    SourceSystem = Column('string')
-    TimeGenerated = Column('datetime')
     UniqueTokenId = Column('string')
     IsSignInThroughGlobalSecureAccess = Column('bool')
 
@@ -817,6 +827,11 @@ class EntraIdSpnSignInEvents(Table):
     Longitude = Column('string')
     RequestId = Column('string')
     ReportId = Column('string')
+    GatewayJA4 = Column('string')
+    IsConfidentialClient = Column('bool')
+    SessionId = Column('string')
+    UniqueTokenId = Column('string')
+    UserAgent = Column('string')
 
 class IdentityInfo(Table):
     """Account information from Entra ID and Active Directory."""
@@ -858,7 +873,16 @@ class IdentityInfo(Table):
     State = Column('string')
     Tags = Column('dynamic')
     AssignedRoles = Column('dynamic')
-    TenantId = Column('string')
+    CriticalityLevel = Column('int')
+    GroupMembership = Column('dynamic')
+    IdentityEnvironment = Column('string')
+    IdentityId = Column('string')
+    OnPremObjectId = Column('string')
+    PrivilegedEntraPimRoles = Column('dynamic')
+    RiskScore = Column('int')
+    RiskScoreUpdateTime = Column('datetime')
+    SourceProviders = Column('dynamic')
+    UserAccountControl = Column('string')
 
 class IdentityLogonEvents(Table):
     """Authentication events from Active Directory (Defender for Identity) and online services."""
@@ -890,6 +914,8 @@ class IdentityLogonEvents(Table):
     ISP = Column('string')
     ReportId = Column('string')
     AdditionalFields = Column('dynamic')
+    LastSeenForUser = Column('dynamic')
+    UncommonForUser = Column('dynamic')
 
 class UrlClickEvents(Table):
     """Safe Links clicks from email, Teams and Office apps."""

@@ -2,6 +2,10 @@
 import datetime as dt
 import json
 import math
+import re
+
+# Graph writes dates inside dynamic values as 2026-06-01T10:00:00Z, Kusto as ...10:00:00.0000000Z.
+_DATE_TEXT = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z")
 
 
 def normalize(value, unordered_lists=False):
@@ -22,6 +26,9 @@ def normalize(value, unordered_lists=False):
         return sorted(items, key=lambda x: json.dumps(x, sort_keys=True, default=str)) if unordered_lists else items
     if isinstance(value, dict):
         return {k: normalize(v, unordered_lists) for k, v in value.items()}
+    if isinstance(value, str) and _DATE_TEXT.fullmatch(value):
+        from cindertrace.results import parse_datetime
+        return normalize(parse_datetime(value))
     if isinstance(value, str) and value[:1] in "[{":
         try:
             return normalize(json.loads(value), unordered_lists)

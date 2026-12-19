@@ -6,17 +6,17 @@ Every table and column cindertrace knows, generated from `schema/data/defender.j
 Import a table with `from cindertrace.schema.defender import DeviceProcessEvents`; columns are
 attributes (`DeviceProcessEvents.FileName`).
 
-23 tables, 787 columns.
+23 tables, 813 columns.
 
 - [AgentsInfo](#agentsinfo) (35 columns)
-- [AlertEvidence](#alertevidence) (37 columns)
-- [AlertInfo](#alertinfo) (8 columns)
-- [CloudAppEvents](#cloudappevents) (33 columns)
-- [DeviceEvents](#deviceevents) (66 columns)
+- [AlertEvidence](#alertevidence) (43 columns)
+- [AlertInfo](#alertinfo) (9 columns)
+- [CloudAppEvents](#cloudappevents) (36 columns)
+- [DeviceEvents](#deviceevents) (65 columns)
 - [DeviceFileCertificateInfo](#devicefilecertificateinfo) (18 columns)
-- [DeviceFileEvents](#devicefileevents) (57 columns)
+- [DeviceFileEvents](#devicefileevents) (58 columns)
 - [DeviceImageLoadEvents](#deviceimageloadevents) (42 columns)
-- [DeviceInfo](#deviceinfo) (48 columns)
+- [DeviceInfo](#deviceinfo) (52 columns)
 - [DeviceLogonEvents](#devicelogonevents) (49 columns)
 - [DeviceNetworkEvents](#devicenetworkevents) (45 columns)
 - [DeviceNetworkInfo](#devicenetworkinfo) (16 columns)
@@ -26,10 +26,10 @@ attributes (`DeviceProcessEvents.FileName`).
 - [EmailEvents](#emailevents) (42 columns)
 - [EmailPostDeliveryEvents](#emailpostdeliveryevents) (12 columns)
 - [EmailUrlInfo](#emailurlinfo) (6 columns)
-- [EntraIdSignInEvents](#entraidsigninevents) (52 columns)
-- [EntraIdSpnSignInEvents](#entraidspnsigninevents) (19 columns)
-- [IdentityInfo](#identityinfo) (37 columns)
-- [IdentityLogonEvents](#identitylogonevents) (26 columns)
+- [EntraIdSignInEvents](#entraidsigninevents) (48 columns)
+- [EntraIdSpnSignInEvents](#entraidspnsigninevents) (24 columns)
+- [IdentityInfo](#identityinfo) (46 columns)
+- [IdentityLogonEvents](#identitylogonevents) (28 columns)
 - [UrlClickEvents](#urlclickevents) (12 columns)
 
 ## AgentsInfo
@@ -117,6 +117,12 @@ Files, IPs, URLs, users and devices associated with alerts.
 | `RegistryValueName` | string |
 | `RegistryValueData` | string |
 | `Severity` | string |
+| `CloudPlatform` | string |
+| `CloudResource` | string |
+| `ResourceID` | string |
+| `ResourceType` | string |
+| `SubscriptionId` | string |
+| `SentinelWorkspaceIds` | string |
 
 ## AlertInfo
 
@@ -132,6 +138,7 @@ Alerts from Defender XDR services.
 | `ServiceSource` | string |
 | `DetectionSource` | string |
 | `AttackTechniques` | string |
+| `SentinelWorkspaceIds` | string |
 
 ## CloudAppEvents
 
@@ -153,7 +160,7 @@ Activity in cloud apps and services (Defender for Cloud Apps).
 | `IsAnonymousProxy` | bool |
 | `CountryCode` | string |
 | `City` | string |
-| `Isp` | string |
+| `ISP` | string |
 | `UserAgent` | string |
 | `ActivityType` | string |
 | `ActivityObjects` | dynamic |
@@ -172,6 +179,9 @@ Activity in cloud apps and services (Defender for Cloud Apps).
 | `AuditSource` | string |
 | `SessionData` | dynamic |
 | `OAuthAppId` | string |
+| `AppInstanceId` | int |
+| `LastSeenForUser` | dynamic |
+| `UncommonForUser` | dynamic |
 
 ## DeviceEvents
 
@@ -222,8 +232,6 @@ Security-control and other miscellaneous endpoint events (Defender AV, exploit p
 | `InitiatingProcessId` | long |
 | `InitiatingProcessCommandLine` | string |
 | `InitiatingProcessCreationTime` | datetime |
-| `InitiatingProcessIntegrityLevel` | string |
-| `InitiatingProcessTokenElevation` | string |
 | `InitiatingProcessParentId` | long |
 | `InitiatingProcessParentFileName` | string |
 | `InitiatingProcessParentCreationTime` | datetime |
@@ -245,6 +253,7 @@ Security-control and other miscellaneous endpoint events (Defender AV, exploit p
 | `IsProcessRemoteSession` | bool |
 | `ProcessRemoteSessionDeviceName` | string |
 | `ProcessRemoteSessionIP` | string |
+| `InitiatingProcessLogonId` | long |
 
 ## DeviceFileCertificateInfo
 
@@ -334,6 +343,7 @@ File creation, modification, rename and deletion on endpoints.
 | `IsAzureInfoProtectionApplied` | bool |
 | `ReportId` | long |
 | `AdditionalFields` | dynamic |
+| `AppGuardContainerId` | string |
 
 ## DeviceImageLoadEvents
 
@@ -438,6 +448,10 @@ Machine information, including OS details.
 | `MitigationStatus` | dynamic |
 | `ConnectivityType` | string |
 | `DiscoverySources` | dynamic |
+| `DeviceRoles` | string |
+| `DlpInfo` | string |
+| `FirmwareVersions` | string |
+| `RestrictedDeviceSecurityOperations` | string |
 
 ## DeviceLogonEvents
 
@@ -851,10 +865,6 @@ Entra ID interactive and non-interactive sign-ins (replaces AADSignInEventsBeta)
 | `ReportId` | string |
 | `EntraIdDeviceId` | string |
 | `GatewayJA4` | string |
-| `TenantId` | string |
-| `Type` | string |
-| `SourceSystem` | string |
-| `TimeGenerated` | datetime |
 | `UniqueTokenId` | string |
 | `IsSignInThroughGlobalSecureAccess` | bool |
 
@@ -883,6 +893,11 @@ Entra ID service principal and managed identity sign-ins.
 | `Longitude` | string |
 | `RequestId` | string |
 | `ReportId` | string |
+| `GatewayJA4` | string |
+| `IsConfidentialClient` | bool |
+| `SessionId` | string |
+| `UniqueTokenId` | string |
+| `UserAgent` | string |
 
 ## IdentityInfo
 
@@ -926,7 +941,16 @@ Account information from Entra ID and Active Directory.
 | `State` | string |
 | `Tags` | dynamic |
 | `AssignedRoles` | dynamic |
-| `TenantId` | string |
+| `CriticalityLevel` | int |
+| `GroupMembership` | dynamic |
+| `IdentityEnvironment` | string |
+| `IdentityId` | string |
+| `OnPremObjectId` | string |
+| `PrivilegedEntraPimRoles` | dynamic |
+| `RiskScore` | int |
+| `RiskScoreUpdateTime` | datetime |
+| `SourceProviders` | dynamic |
+| `UserAccountControl` | string |
 
 ## IdentityLogonEvents
 
@@ -960,6 +984,8 @@ Authentication events from Active Directory (Defender for Identity) and online s
 | `ISP` | string |
 | `ReportId` | string |
 | `AdditionalFields` | dynamic |
+| `LastSeenForUser` | dynamic |
+| `UncommonForUser` | dynamic |
 
 ## UrlClickEvents
 

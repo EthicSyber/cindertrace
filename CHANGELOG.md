@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+From the first full run against a live Defender tenant:
+
+- Fix: Graph labels dynamic values with `"@odata.type"`, so an empty `{}` came back as a one-key dict.
+  The Defender engine now removes those labels at any depth.
+- Schema brought in line with a real tenant (now 813 columns):
+  - removed Sentinel-only columns that advanced hunting doesn't have (`EntraIdSignInEvents`:
+    `SourceSystem`, `TenantId`, `TimeGenerated`, `Type`; `IdentityInfo`: `TenantId`) and two that never
+    existed on `DeviceEvents` (`InitiatingProcessIntegrityLevel`, `InitiatingProcessTokenElevation`);
+  - `CloudAppEvents.Isp` is `ISP`, as the tenant returns it;
+  - new columns on `AlertEvidence`, `AlertInfo`, `CloudAppEvents`, `DeviceEvents`, `DeviceFileEvents`,
+    `DeviceInfo`, `EntraIdSpnSignInEvents`, `IdentityInfo` and `IdentityLogonEvents`.
+- Tenant tests: new columns are reported rather than failed; drift in preview tables (`AgentsInfo`) is
+  reported only; hunts whose tables the tenant lacks (no licence, or the role can't see them) are skipped
+  with the reason. Dates inside dynamic values compare equal whichever engine wrote them.
 - Fix: on Python 3.10, dates with a fraction and an offset (`...35.463000+00:00`) or Kusto's 7-digit
   fractions (`...50.7688641Z`) were left as text, or lost when a lab was saved, loaded or put in
   SQLite. The parser now reads only the fraction's digits. `F.datetime()` accepts Kusto's form too.

@@ -98,6 +98,14 @@ def test_iso8601_timespans():
     assert iso8601_timespan((a, b)) == "2024-02-01T08:00:00Z/2024-02-15T08:00:00Z"
 
 
+def test_parse_hunting_response_drops_graph_annotations():
+    """Graph tags dynamic values with @odata.type; an empty bag must still come back as {} (seen live)."""
+    tag = {"@odata.type": "#microsoft.graph.security.dynamicColumnValue"}
+    rs = parse_hunting_response({"schema": [{"name": "Extra", "type": "Object"}, {"name": "Bag", "type": "Object"}],
+                                 "results": [{"Extra": dict(tag), "Bag": {**tag, "k": [{**tag, "x": 1}]}}]})
+    assert rs.first() == {"Extra": {}, "Bag": {"k": [{"x": 1}]}}
+
+
 def test_parse_hunting_response_types():
     rs = parse_hunting_response({"schema": [{"name": "Ok", "type": "Boolean"}, {"name": "D", "type": "Object"}],
                                  "results": [{"Ok": True, "D": '{"a": 1}'}]})

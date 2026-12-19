@@ -446,7 +446,7 @@ hunts:
 | `prev()`/`next()` past the edge | `""` for strings, null otherwise | |
 | `innerunique` join (KQL default) | keeps one left row per key | cindertrace defaults to `inner` |
 | sort order | nulls first ascending, last descending | |
-| dates inside `dynamic` | come back as text, `2026-06-01T10:00:00.0000000Z` | convert with `todatetime()` |
+| dates inside `dynamic` | come back as text: `2026-06-01T10:00:00.0000000Z` from Data Explorer and the lab, `2026-06-01T10:00:00Z` from Defender | convert with `todatetime()`, which reads both |
 | `top` with ties | which tied rows are kept isn't defined | add a second sort key for a stable answer |
 
 ## 11. Workflows
