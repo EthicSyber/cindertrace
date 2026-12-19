@@ -1,6 +1,6 @@
 # cindertrace library reference
 
-Version 0.1.0. Generated from the code by `scripts/make_reference.py`;
+Version 0.1.1. Generated from the code by `scripts/make_reference.py`;
 edit the docstrings and regenerate rather than editing this file.
 
 See also: [REFERENCE.md](REFERENCE.md) (concepts and workflows), [CLI.md](CLI.md) (commands),

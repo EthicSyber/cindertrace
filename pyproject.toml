@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cindertrace"
-version = "0.1.0"
+version = "0.1.1"
 description = "Write KQL threat hunts in Python: typed tables, safe query building, schema checks, a local lab with fake data, and connectors for Defender XDR, Sentinel and Azure Data Explorer."
 dynamic = ["readme"]   # README.md, with links made absolute for PyPI (see the hook below)
 requires-python = ">=3.10"

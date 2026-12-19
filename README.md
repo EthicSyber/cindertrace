@@ -264,7 +264,7 @@ then run `python scripts/make_reference.py`. The logo, banners and icons are in 
 
 ## Status
 
-Version 0.1.0 on PyPI, in active development. Tested against a free Azure Data Explorer cluster
+Version 0.1.1 on PyPI, in active development. Tested against a free Azure Data Explorer cluster
 (every parity case and hunt) and a live Defender tenant.
 
 ## Licence and credit

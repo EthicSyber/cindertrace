@@ -51,7 +51,7 @@ row_window_session = F.row_window_session
 
 F.col = col  # type: ignore[attr-defined]  # F.col("Failures") reads nicely in where()
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "F", "Hearth", "Series", "Table", "Column", "Query", "KQLQuery", "KqlType", "col", "lit", "STAR",

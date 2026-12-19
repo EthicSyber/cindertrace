@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1: fixes from the first live tenant
 
 From the first full run against a live Defender tenant:
 
