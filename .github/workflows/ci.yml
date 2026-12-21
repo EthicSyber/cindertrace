@@ -19,9 +19,10 @@ jobs:
       - run: pip install -e '.[dev]' twine
       # more shells and awks, so the Linux/macOS collector script is tested under each of them
       - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends busybox zsh gawk original-awk
-      - run: python -m pyflakes src tests examples scripts
+      - run: python -m pyflakes src tests examples scripts site
       - run: python -m pytest examples/my_hunts.py tests
       - run: python scripts/make_reference.py --check
+      - run: python scripts/doc_headers.py --check
       - run: python scripts/build_site.py --check
       - run: python -m build
       - run: twine check --strict dist/*

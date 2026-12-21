@@ -15,7 +15,13 @@ repository go to GitHub, and every internal link and #anchor is checked at the e
 from __future__ import annotations
 
 import argparse
+import base64
+import hashlib
 import html
+import io
+import tarfile
+import urllib.request
+import zipfile
 import json
 import re
 import shutil
@@ -28,6 +34,26 @@ SITE_SRC = ROOT / "site"
 REPO = "https://github.com/EthicSyber/cindertrace"
 PYPI = "https://pypi.org/project/cindertrace/"
 SITE_URL = "https://ethicsyber.github.io/cindertrace/"
+
+# The lab terminal's Python: a WebAssembly build of CPython, taken from its npm release at a pinned
+# version and checked against the release's published hash. Only the files below are served.
+RUNTIME_VERSION = "314.0.8"
+RUNTIME_URL = f"https://registry.npmjs.org/pyodide/-/pyodide-{RUNTIME_VERSION}.tgz"
+RUNTIME_SHA512 = "74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ=="
+RUNTIME_FILES = ["pyodide.mjs", "pyodide.asm.mjs", "pyodide.asm.wasm", "python_stdlib.zip", "pyodide-lock.json",
+                 "package.json"]
+RUNTIME_NOTICE = f"""The lab terminal runs Python in the browser with Pyodide {RUNTIME_VERSION}
+(https://pyodide.org), a WebAssembly build of CPython by the Pyodide contributors.
+
+Pyodide is released under the Mozilla Public License 2.0 (https://mozilla.org/MPL/2.0/). The files in
+this folder are unmodified copies from its npm release:
+{RUNTIME_URL}
+Source code: https://github.com/pyodide/pyodide/tree/{RUNTIME_VERSION}
+
+CPython, which Pyodide contains, is under the Python Software Foundation License
+(https://docs.python.org/3/license.html).
+"""
+CACHE = ROOT / ".cache" / "site"
 
 # (section, [(slug, source file, title in the sidebar), ...]); order is the sidebar's order.
 PAGES = [
@@ -490,6 +516,7 @@ def topbar(active: str, version: str) -> str:
       {nav("index.html", "Home", "home")}
       {nav("quickstart.html", "Docs", "docs")}
       {nav("api.html", "API", "api")}
+      {nav("play.html", "Lab", "lab")}
       <a href="{REPO}" target="_blank" rel="noopener" class="gh">{GITHUB_SVG}<span>GitHub</span></a>
     </nav>
     <button class="search-open" type="button" aria-label="Search the docs"><span>Search</span><kbd>/</kbd></button>
@@ -514,7 +541,7 @@ def footer(version: str) -> str:
   <div class="footer-inner">
     <div class="footer-brand"><img src="assets/img/icon-64.png" alt="" width="26" height="26"><span><b>cindertrace</b> &middot; Follow the trace.</span></div>
     <nav aria-label="Footer">
-      <a href="index.html">Home</a><a href="quickstart.html">Docs</a><a href="api.html">API</a>
+      <a href="index.html">Home</a><a href="quickstart.html">Docs</a><a href="api.html">API</a><a href="play.html">Lab terminal</a>
       <a href="changelog.html">Changelog</a><a href="{REPO}" target="_blank" rel="noopener">GitHub</a>
       <a href="{PYPI}" target="_blank" rel="noopener">PyPI</a>
     </nav>
@@ -650,6 +677,61 @@ def home_page(version: str) -> str:
 """
 
 
+def play_page(version: str) -> str:
+    body = (SITE_SRC / "play.html").read_text(encoding="utf-8").replace("{{version}}", version)
+    return f"""{head("Lab terminal · cindertrace", "Practise cindertrace in your browser: pipe-style KQL hunts over fake Defender data with planted attacks.", "play.html")}
+<body class="home play-page">
+<canvas class="embers" aria-hidden="true"></canvas>
+{topbar("lab", version)}
+{body}
+{search_dialog()}
+{footer(version)}
+<script src="assets/play/ui.js" defer></script>
+</body>
+</html>
+"""
+
+
+def package_zip() -> bytes:
+    """src/cindertrace as a zip for the lab terminal (fixed timestamps, so the same code gives the same file)."""
+    buf = io.BytesIO()
+    src = ROOT / "src"
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for path in sorted((src / "cindertrace").rglob("*")):
+            if path.is_dir() or "__pycache__" in path.parts or path.suffix in (".pyc", ".pyo"):
+                continue
+            info = zipfile.ZipInfo(path.relative_to(src).as_posix(), date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, path.read_bytes())
+    return buf.getvalue()
+
+
+def fetch_runtime() -> Path:
+    """The runtime's release archive: from the cache, or downloaded once and checked against its hash."""
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tgz = CACHE / f"pyodide-{RUNTIME_VERSION}.tgz"
+    if not tgz.exists():
+        print(f"downloading {RUNTIME_URL}")
+        with urllib.request.urlopen(RUNTIME_URL, timeout=120) as resp:  # noqa: S310  (fixed https URL)
+            data = resp.read()
+        tmp = tgz.with_suffix(".part")
+        tmp.write_bytes(data)
+        tmp.replace(tgz)
+    digest = base64.b64encode(hashlib.sha512(tgz.read_bytes()).digest()).decode()
+    if digest != RUNTIME_SHA512:
+        tgz.unlink()
+        raise SystemExit(f"{RUNTIME_URL} doesn't match its published hash; not using it")
+    return tgz
+
+
+def install_runtime(dest: Path) -> None:
+    with tarfile.open(fetch_runtime(), "r:gz") as tf:
+        for name in RUNTIME_FILES:
+            member = tf.getmember(f"package/{name}")
+            data = tf.extractfile(member).read()
+            (dest / name).write_bytes(data)
+
+
 def not_found_page(version: str) -> str:
     return f"""{head("Lost the trace · cindertrace", "Page not found.", "404.html")}
 <body class="home">
@@ -678,14 +760,15 @@ def read_version() -> str:
 
 
 def load_markdown(source: str) -> str:
-    text = (ROOT / source).read_text(encoding="utf-8")
+    text = re.sub(r"<!-- (cindertrace:(?:header|footer)) -->.*?<!-- /\1 -->\n*", "",
+                  (ROOT / source).read_text(encoding="utf-8"), flags=re.S)
     if source == "README.md":
         # the README's centred banner and link row are replaced by the site's own header
         text = text[text.index("\n# ") + 1:]
     return text
 
 
-def build(out: Path) -> list[str]:
+def build(out: Path, runtime: bool = False) -> list[str]:
     version = read_version()
     MISSING.clear()
     if out.exists():
@@ -695,6 +778,15 @@ def build(out: Path) -> list[str]:
         shutil.copy(SITE_SRC / name, out / "assets" / name)
     for name in IMAGES:
         shutil.copy(ROOT / "docs" / "images" / name, out / "assets" / "img" / name)
+
+    play = out / "assets" / "play"
+    (play / "runtime").mkdir(parents=True)
+    for name in ("ui.js", "worker.js", "play.py"):
+        shutil.copy(SITE_SRC / "play" / name, play / name)
+    (play / "cindertrace.zip").write_bytes(package_zip())
+    (play / "runtime" / "NOTICE.txt").write_text(RUNTIME_NOTICE, encoding="utf-8")
+    if runtime:
+        install_runtime(play / "runtime")
 
     rewrite = make_rewriter()
     pages: dict[str, Page] = {}
@@ -714,6 +806,11 @@ def build(out: Path) -> list[str]:
     home.links = re.findall(r'href="([^"]+)"', home_html)
     (out / "index.html").write_text(home_html, encoding="utf-8")
     (out / "404.html").write_text(not_found_page(version), encoding="utf-8")
+    play_html = play_page(version)
+    (out / "play.html").write_text(play_html, encoding="utf-8")
+    home.links += re.findall(r'href="([^"]+)"', play_html)
+    search.insert(0, {"p": "Lab", "t": "Lab terminal", "u": "play.html",
+                      "x": "Practise queries in the browser on fake data with planted attacks: six challenges."})
     (out / "assets" / "search-index.js").write_text(
         "window.CINDER_SEARCH=" + json.dumps(search, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8")
@@ -730,7 +827,7 @@ def build(out: Path) -> list[str]:
                 if not (out / path).exists():
                     broken.append(f"{page.source}: {target}")
                 continue
-            if dest == "index":
+            if dest in ("index", "play"):
                 continue
             if dest not in pages:
                 broken.append(f"{page.source}: {target} (no such page)")
@@ -743,12 +840,14 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Build the cindertrace website.")
     ap.add_argument("--out", type=Path, default=ROOT / "_site", help="output folder (default: _site)")
     ap.add_argument("--check", action="store_true", help="build into a temporary folder; fail on broken links")
+    ap.add_argument("--runtime", action="store_true",
+                    help="include the lab terminal's Python runtime (downloaded once, about 6.5 MB, then cached in .cache/)")
     args = ap.parse_args(argv)
     if args.check:
         with tempfile.TemporaryDirectory() as tmp:
-            broken = build(Path(tmp) / "site")
+            broken = build(Path(tmp) / "site", args.runtime)
     else:
-        broken = build(args.out)
+        broken = build(args.out, args.runtime)
     for b in broken:
         print(f"broken link: {b}", file=sys.stderr)
     if broken:

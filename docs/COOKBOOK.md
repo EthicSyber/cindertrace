@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/cookbook.svg" alt="cindertrace: Cookbook" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # Cookbook
 
 How to do each thing cindertrace can do, with examples. For a first walk-through see
@@ -309,3 +314,8 @@ The engine retries on 429 throttling, turns timestamps into `datetime`, and refu
 | `countif(col, " > 10")` | `F.countif(T.Col > 10)`, matching KQL's `countif(predicate)` |
 | `datatable(columns, rows)` | same idea; the `isinstance(value, None)` crash is gone |
 | `Terminal.write(q, color="Red")` | same API; `Terminal.kql(q)` adds syntax coloring |
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/cookbook.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

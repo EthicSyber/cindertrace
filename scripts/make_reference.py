@@ -20,8 +20,10 @@ import textwrap
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import cindertrace  # noqa: E402
+from doc_headers import themed  # noqa: E402  (scripts/doc_headers.py: the blue-fire header and footer)
 
 DOCS = ROOT / "docs"
 
@@ -735,7 +737,9 @@ def _tidy(lines: list[str]) -> list[str]:
 
 
 def main() -> int:
-    files = {DOCS / "API.md": build_api(), DOCS / "SCHEMA.md": build_schema(), DOCS / "CLI.md": build_cli()}
+    files = {DOCS / "API.md": themed("docs/API.md", build_api()),
+             DOCS / "SCHEMA.md": themed("docs/SCHEMA.md", build_schema()),
+             DOCS / "CLI.md": themed("docs/CLI.md", build_cli())}
     if "--check" in sys.argv:
         stale = [p.name for p, text in files.items() if not p.exists() or p.read_text() != text]
         if stale:

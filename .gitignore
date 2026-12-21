@@ -26,8 +26,9 @@ venv/
 !tests/**/*.csv
 !examples/**/*.csv
 
-# Built website (python scripts/build_site.py)
+# Built website (python scripts/build_site.py) and its download cache
 /_site/
+/.cache/
 
 # Scratch scripts
 /play*.py

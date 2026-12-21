@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/releasing.svg" alt="cindertrace: Releasing" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # Releasing
 
 How cindertrace goes public and onto PyPI, and how later versions are released. The name
@@ -126,3 +131,8 @@ Signing in to the work tenant needs the app registration described in
   the minor number (`0.2.0`) for new features or anything that changes how existing hunts behave.
 - **Steps:** update the version in both places and the changelog, commit, then tag and push as in
   step 5.
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

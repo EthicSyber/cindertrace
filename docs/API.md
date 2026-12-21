@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/api.svg" alt="cindertrace: Library API" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # cindertrace library reference
 
 Version 0.1.1. Generated from the code by `scripts/make_reference.py`;
@@ -2180,3 +2185,8 @@ or transform queries. Each node has `render()` (its KQL) and `children()`.
 - class `RangeSource`: Where a pipeline starts.
 - class `UdfCall`: A call to a scalar :class:`FunctionLet`.
 - class `UdfSource`: A call to a tabular :class:`FunctionLet`, used as a pipeline start.
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/api.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

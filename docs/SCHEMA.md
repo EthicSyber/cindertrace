@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/schema.svg" alt="cindertrace: Tables and columns" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # Defender table reference
 
 Every table and column cindertrace knows, generated from `schema/data/defender.json` by
@@ -1063,3 +1068,8 @@ Log entries from Linux and macOS computers, one row per entry.
 | `SyslogMessage` | string | The text of the entry. |
 | `CollectorHostName` | string | The computer that collected the entry. |
 | `Type` | string | The table name, Syslog. |
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/schema.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

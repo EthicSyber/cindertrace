@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "src/**"
       - "site/**"
       - "scripts/build_site.py"
       - "README.md"
@@ -33,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python scripts/build_site.py --out _site
+      - run: python scripts/build_site.py --out _site --runtime
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

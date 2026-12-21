@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/cli.svg" alt="cindertrace: Command line" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # cindertrace command reference
 
 Version 0.1.1. The command list and options are generated from the CLI itself by
@@ -637,3 +642,8 @@ already set in the terminal wins over the file. A secret never goes in the file.
 
 Files named `play*.py` in the repository root are ignored by git: use that name for personal scratch
 scripts, and they never get committed.
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/cli.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

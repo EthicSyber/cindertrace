@@ -1,0 +1,57 @@
+<main id="main" class="play">
+
+<section class="play-head">
+  <p class="eyebrow">The lab, in your browser</p>
+  <h1>Hunt in the <span class="flame-text">lab terminal</span>.</h1>
+  <p class="lede">The real cindertrace, running on fake Defender telemetry with two attacks planted in it. Write pipe-style queries, read the KQL they build, and follow the trace through six challenges.</p>
+</section>
+
+<section class="play-grid">
+  <div class="term" aria-label="Lab terminal">
+    <div class="term-bar">
+      <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="term-status" data-state="loading" role="status">Starting...</span>
+      <span class="term-actions">
+        <button type="button" class="term-clear">Clear</button>
+        <button type="button" class="term-restart">Restart</button>
+      </span>
+    </div>
+    <pre class="term-out" aria-live="polite"></pre>
+    <label class="term-in">
+      <span class="prompt" aria-hidden="true">ct&rsaquo;</span>
+      <textarea rows="1" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Python to run in the lab" placeholder="DeviceProcessEvents | take(5)"></textarea>
+    </label>
+  </div>
+
+  <aside class="play-side">
+    <div class="side-card">
+      <div class="side-card-head"><h2>Challenges</h2><span class="progress">0 of 6 traced</span></div>
+      <ol class="challenges"></ol>
+      <button type="button" class="challenge-reset">Start the challenges over</button>
+    </div>
+    <div class="side-card">
+      <h2>Try these</h2>
+      <ul class="snippets">
+        <li><button type="button" data-run="help()">help()</button></li>
+        <li><button type="button" data-run="tables()">tables()</button></li>
+        <li><button type="button" data-run="DeviceProcessEvents | take(5)">DeviceProcessEvents | take(5)</button></li>
+        <li><button type="button" data-run='P = DeviceProcessEvents&#10;P | where(P.Timestamp &gt; F.ago("7d")) | summarize(Launches=F.count(), by=P.FileName) | top(10, by=col("Launches"))'>Top 10 processes this week</button></li>
+        <li><button type="button" data-run='L = DeviceLogonEvents&#10;L | where(L.ActionType == "LogonFailed") | summarize(Failures=F.count(), by=[L.DeviceName, L.AccountName]) | top(5, by=col("Failures"))'>Failed logons by account</button></li>
+        <li><button type="button" data-run="[h for h in dir(hunts) if not h.startswith('_')]">The built-in hunts</button></li>
+        <li><button type="button" data-run="hunts.office_spawning_shell().kql()">KQL of a hunt, without running it</button></li>
+      </ul>
+    </div>
+  </aside>
+</section>
+
+<section class="play-notes">
+  <h2>What runs here, and what doesn't</h2>
+  <div class="cards three">
+    <article class="card"><h3>Runs</h3><p>cindertrace {{version}} itself: tables, operators, <code>F</code> functions, validation, the built-in hunts, the lab engine and <code>Hearth</code> results. Python runs as WebAssembly in a worker in this tab.</p></article>
+    <article class="card"><h3>Doesn't</h3><p>Connectors (Data Explorer, Defender, Sentinel) and sign-in, <code>cindertrace collect</code>, the command line and files on your computer. A long query can't be stopped half-way: Restart starts over.</p></article>
+    <article class="card"><h3>Stays here</h3><p>Nothing you type leaves the page. The data is generated in the browser (seed 7). The first visit downloads about 13 MB, which the browser then keeps. Your solved challenges are saved in this browser only.</p></article>
+  </div>
+  <p class="note-line">To hunt your own data, <a href="quickstart.html">install cindertrace</a> and connect it as the <a href="setup.html">setup guide</a> shows. The Python runtime is the open-source Pyodide project (MPL 2.0), served from this site: <a href="assets/play/runtime/NOTICE.txt">notice</a>.</p>
+</section>
+
+</main>

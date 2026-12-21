@@ -7,17 +7,30 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 
 
-def _generator():
-    spec = importlib.util.spec_from_file_location("make_reference", ROOT / "scripts" / "make_reference.py")
+def _script(name):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+def _generator():
+    return _script("make_reference")
+
+
 def test_generated_docs_are_current():
     gen = _generator()
     for name, build in (("API.md", gen.build_api), ("SCHEMA.md", gen.build_schema), ("CLI.md", gen.build_cli)):
-        assert (DOCS / name).read_text() == build(), f"docs/{name} is out of date: run python scripts/make_reference.py"
+        assert (DOCS / name).read_text() == gen.themed(f"docs/{name}", build()), \
+            f"docs/{name} is out of date: run python scripts/make_reference.py"
+
+
+def test_doc_headers_are_current():
+    assert _script("doc_headers").main(["--check"]) == 0, "run python scripts/doc_headers.py"
+
+
+def test_website_builds_with_no_broken_links(tmp_path):
+    assert _script("build_site").build(tmp_path / "site") == []
 
 
 def _anchors(text: str) -> set[str]:

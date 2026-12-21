@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="docs/images/headers/changelog.svg" alt="cindertrace: Changelog" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="docs/QUICKSTART.md">Docs</a> · <a href="docs/API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # Changelog
 
 ## Unreleased
@@ -108,3 +113,8 @@ Since the start of the project:
 - Hunt library: 15 parameterized hunts.
 - CLI: `cindertrace hunts | show | check | lab | run | login | logout | schema | csv`.
 - Integration tests that compare the lab with real Kusto engines (docs/TESTING.md).
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="docs/images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/changelog.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->

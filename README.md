@@ -253,6 +253,7 @@ docs/             see below
 
 | Read this | When you want |
 |---|---|
+| [the lab terminal](https://ethicsyber.github.io/cindertrace/play.html) | to try it in your browser first, nothing installed |
 | [docs/QUICKSTART.md](docs/QUICKSTART.md) | to install and write a first hunt |
 | [docs/SETUP.md](docs/SETUP.md) | to connect to a free Azure cluster or your Defender tenant, step by step (Entra app included) |
 | [docs/COOKBOOK.md](docs/COOKBOOK.md) | an example for a specific thing: joins, lets, CSVs, SQLite, your tenant |
@@ -269,7 +270,10 @@ then run `python scripts/make_reference.py`. The logo, banners and icons are in 
 
 The website, [ethicsyber.github.io/cindertrace](https://ethicsyber.github.io/cindertrace/), is built
 from these same files by `python scripts/build_site.py` (standard library only; the theme is in
-`site/`) and published to GitHub Pages on every push to `main`.
+`site/`) and published to GitHub Pages on every push to `main`. Its
+[lab terminal](https://ethicsyber.github.io/cindertrace/play.html) runs cindertrace in the browser on
+fake data, with six challenges to practise on (`site/play/`; `--runtime` adds the browser's Python).
+The header and footer on each doc come from `python scripts/doc_headers.py`.
 
 ## Status
 

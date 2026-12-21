@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="24" viewBox="0 0 1280 24" role="img" aria-label="">
+  <defs>
+    <linearGradient id="t" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3fd2ff" stop-opacity="0"/><stop offset="0.3" stop-color="#2a86ff"/>
+      <stop offset="0.5" stop-color="#b8f1ff"/><stop offset="0.7" stop-color="#2a86ff"/>
+      <stop offset="1" stop-color="#3fd2ff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <path d="M40 12 H560 l10 -6 h140 l10 6 H1240" fill="none" stroke="url(#t)" stroke-width="2"/>
+  <circle cx="640" cy="6" r="8" fill="#3fd2ff" opacity="0.6" filter="url(#b)"/>
+  <circle cx="640" cy="6" r="3.5" fill="#e6fbff"/>
+</svg>

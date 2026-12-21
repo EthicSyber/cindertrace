@@ -1,3 +1,8 @@
+<!-- cindertrace:header -->
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><img src="images/headers/setup.svg" alt="cindertrace: Setup" width="100%"></a></p>
+<p align="center"><a href="https://ethicsyber.github.io/cindertrace/"><b>Website</b></a> · <a href="QUICKSTART.md">Docs</a> · <a href="API.md">API</a> · <a href="https://github.com/EthicSyber/cindertrace">GitHub</a></p>
+<!-- /cindertrace:header -->
+
 # Setting up cindertrace
 
 This guide takes you from nothing to running hunts against real data, step by step, on macOS,
@@ -482,3 +487,8 @@ Try it on fake data first: swap `DefenderEngine()` for `LabEngine(store)` as in
 | `UnicodeEncodeError` when printing a table on Windows | the console isn't using UTF-8 | `$env:PYTHONUTF8 = "1"` before running |
 | sign-in or queries time out at work | a web proxy | `$env:HTTPS_PROXY = "http://<proxy>:<port>"` (ask IT for the address) |
 | `429` messages | advanced hunting's query quota | cindertrace waits and retries; run fewer or smaller queries |
+
+<!-- cindertrace:footer -->
+<p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>
+<p align="center"><sub><a href="https://ethicsyber.github.io/cindertrace/setup.html">Read this page on the website</a> · <b>cindertrace</b> · Follow the trace.</sub></p>
+<!-- /cindertrace:footer -->
