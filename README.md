@@ -231,7 +231,8 @@ src/cindertrace/
   results.py      ResultSet, IOC checks, diffs, export
   hearth.py       Hearth, the built-in table class (ResultSet extends it)
   auth.py         Microsoft sign-in: browser (PKCE), device code, client secret; token cache
-  errors.py       the exception classes
+  errors.py       CinderException and the error tree, reading engine error responses
+  envfile.py      settings files (.env): load_env, shell export, settings check
   engine/         LabEngine (local.py + lab_functions.py), DefenderEngine, LogAnalyticsEngine,
                   KustoEngine (REST), KustoLoader (uploads lab data to a test database)
   lab/            LabStore, SqliteStore, CSV mapping, fake data, scenarios

@@ -14,7 +14,7 @@ import re
 import uuid as _uuid
 from typing import Any
 
-from .errors import KqlValueError
+from .errors import QueryBuildError
 from .kqltypes import KqlType
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -93,7 +93,7 @@ def parse_timespan(value: str | _dt.timedelta | int | float) -> _dt.timedelta:
         return _dt.timedelta(seconds=value)
     m = _TIMESPAN_RE.match(str(value))
     if not m:
-        raise KqlValueError(
+        raise QueryBuildError(
             f"Not a timespan: {value!r}. Use forms like '7d', '24h', '30m', '15s', '500ms'."
         )
     amount, unit = float(m.group(1)), m.group(2).lower()
@@ -134,7 +134,7 @@ def _json_default(value: Any) -> Any:
         return str(value)
     if isinstance(value, (set, frozenset)):
         return sorted(value, key=str)
-    raise KqlValueError(f"Can't put {type(value).__name__} inside dynamic()")
+    raise QueryBuildError(f"Can't put {type(value).__name__} inside dynamic()")
 
 
 def dynamic_literal(value: Any) -> str:
@@ -178,4 +178,4 @@ def to_literal(value: Any, kql_type: KqlType | str | None = None) -> str:
         return f"guid({value})"
     if isinstance(value, (list, tuple, dict, set, frozenset)):
         return dynamic_literal(list(value) if isinstance(value, (set, frozenset)) else value)
-    raise KqlValueError(f"Can't render {type(value).__name__} as a KQL literal: {value!r}")
+    raise QueryBuildError(f"Can't render {type(value).__name__} as a KQL literal: {value!r}")

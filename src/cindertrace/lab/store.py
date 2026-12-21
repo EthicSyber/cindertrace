@@ -14,7 +14,7 @@ import json
 import pathlib
 from typing import Any, Iterable, Mapping
 
-from ..errors import KqlSchemaError
+from ..errors import QueryValidationError
 from ..kqltypes import KqlType, infer_type
 from ..results import ResultSet, coerce_value
 
@@ -89,7 +89,7 @@ class LabStore:
 
         close = difflib.get_close_matches(name, known, n=3)
         hint = f" Did you mean {', '.join(close)}?" if close else ""
-        raise KqlSchemaError(f"Lab has no table {name!r}.{hint}")
+        raise QueryValidationError(f"Lab has no table {name!r}.{hint}")
 
     def __contains__(self, name: str) -> bool:
         return self._has(name) or name in self._views
@@ -137,7 +137,7 @@ class LabStore:
         if columns is None:
             table = self.registry.get(name) if self.registry is not None else None
             if table is None:
-                raise KqlSchemaError(f"No schema for {name!r}; pass columns={{...}}")
+                raise QueryValidationError(f"No schema for {name!r}; pass columns={{...}}")
             cols = dict(table.schema())
         else:
             cols = {k: (KqlType.parse(v) if v is not None else None) for k, v in columns.items()}
@@ -156,7 +156,7 @@ class LabStore:
         for row in rows:
             unknown = set(row) - set(cols)
             if unknown:
-                raise KqlSchemaError(f"{name} has no column(s) {sorted(unknown)}")
+                raise QueryValidationError(f"{name} has no column(s) {sorted(unknown)}")
             prepared.append({c: _coerce(row.get(c), t) for c, t in cols.items()})
         untyped = {c for c, t in cols.items() if t is None}
         if untyped and prepared:
@@ -196,10 +196,10 @@ class LabStore:
         * a function ``store -> query or Hearth``: called each time it is read
         """
         if not name.isidentifier():
-            raise KqlSchemaError(f"Invalid view name {name!r}")
+            raise QueryValidationError(f"Invalid view name {name!r}")
         ok = getattr(source, "__kql_tabular__", False) or hasattr(source, "rows") or callable(source)
         if not ok:
-            raise KqlSchemaError("A view is a query, a Hearth, or a function returning one")
+            raise QueryValidationError("A view is a query, a Hearth, or a function returning one")
         self._views[name] = source
 
     def drop_view(self, name: str) -> None:
@@ -220,7 +220,7 @@ class LabStore:
 
     def _view(self, name: str) -> tuple[Columns, Rows]:
         if name in self._evaluating:
-            raise KqlSchemaError(f"View {name!r} refers to itself")
+            raise QueryValidationError(f"View {name!r} refers to itself")
         source = self._views[name]
         self._evaluating.add(name)
         try:
@@ -280,7 +280,7 @@ class LabStore:
         result = engine.execute(q, **kwargs)
         target = name or getattr(q.source, "name", None)
         if not target:
-            raise KqlSchemaError("snapshot needs name= when the query doesn't start from a table")
+            raise QueryValidationError("snapshot needs name= when the query doesn't start from a table")
         self.load_result(target, result)
         return result
 

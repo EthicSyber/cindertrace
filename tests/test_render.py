@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from cindertrace import (
-    F, Column, KqlValueError, Table, col, count, datatable, distinct, extend, join, join_kind, left,
+    F, Column, QueryBuildError, Table, col, count, datatable, distinct, extend, join, join_kind, left,
     let, limit, lookup, make_series, mv_expand, parse, project, project_away, project_rename, range_,
     render, right, sort, summarize, take, top, union, where,
 )
@@ -129,11 +129,11 @@ def test_functions():
     assert F.datetime("2026-05-01T10:00:00Z").render() == "datetime(2026-05-01T10:00:00Z)"
     assert F.arg_max(Ev.Timestamp).render() == "arg_max(Timestamp, *)"
     assert F.series_decompose_anomalies(Ev.ProcessId).render() == "series_decompose_anomalies(ProcessId)"
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         F.ago("7 fortnights")
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         F.datetime("yesterday")
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         F.percentile(Ev.ProcessId, 120)
 
 
@@ -161,7 +161,7 @@ def test_sort_orders():
     assert flat(Ev | sort(Ev.Timestamp, Ev.ProcessId, order=["dsc", "asc"])) == \
         "DeviceEvents | sort by Timestamp desc, ProcessId asc"
     assert flat(Ev | sort(Ev.Timestamp.asc(nulls="last"))) == "DeviceEvents | sort by Timestamp asc nulls last"
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         sort(Ev.Timestamp, order="sideways")
 
 
@@ -183,7 +183,7 @@ def test_project_variants():
     assert flat(Ev | project_away("Additional*", Ev.ProcessId)) == \
         "DeviceEvents | project-away Additional*, ProcessId"
     assert flat(Ev | project_rename(Host=Ev.DeviceName)) == "DeviceEvents | project-rename Host = DeviceName"
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         project_away("bad name; drop")
 
 
@@ -199,7 +199,7 @@ def test_join_variants():
     assert flat(Ev | join_kind("leftanti", Ev, on=Ev.DeviceName)) == \
         "DeviceEvents | join kind=leftanti DeviceEvents on DeviceName"
     assert flat(Ev | lookup(Ev, on=Ev.DeviceName)) == "DeviceEvents | lookup DeviceEvents on DeviceName"
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         join(Ev, on=Ev.DeviceName, kind="sideways")
 
 
@@ -241,7 +241,7 @@ def test_other_operators():
     assert flat(Ev | render("timechart", title="Events")) == 'DeviceEvents | render timechart with (title="Events")'
     assert flat(Ev | make_series(F.count(), on=Ev.Timestamp, step="1h", by=Ev.DeviceName)) == \
         "DeviceEvents | make-series count() default=0 on Timestamp step 1h by DeviceName"
-    with pytest.raises(KqlValueError):
+    with pytest.raises(QueryBuildError):
         render("sparkles")
 
 

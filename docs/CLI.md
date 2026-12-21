@@ -43,6 +43,8 @@ parameters it needs if you leave one out.
 | [`adx tables`](#cindertrace-adx-tables) | list the tables cindertrace uploaded |
 | [`adx drop`](#cindertrace-adx-drop) | drop every table cindertrace uploaded (nothing else) |
 | [`csv`](#cindertrace-csv) | preview how a CSV maps onto a table |
+| [`env export`](#cindertrace-env-export) | print a settings file as commands for your shell |
+| [`env check`](#cindertrace-env-check) | list each setting and where it comes from, without values |
 
 ### `cindertrace hunts`
 
@@ -51,8 +53,12 @@ List the built-in hunts.
 Each hunt's name, parameters (with defaults), description, tables and MITRE techniques.
 
 ```
-cindertrace hunts [-h]
+cindertrace hunts [-h] [--env-file PATH]
 ```
+
+| Option | Meaning |
+|---|---|
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -68,7 +74,7 @@ Builds the query and prints its KQL; nothing runs. Use it to read what a hunt do
 KQL into the Defender or Data Explorer portal.
 
 ```
-cindertrace show [-h] [-p PARAM] [--one-line] target
+cindertrace show [-h] [-p PARAM] [--one-line] [--env-file PATH] target
 ```
 
 | Option | Meaning |
@@ -76,6 +82,7 @@ cindertrace show [-h] [-p PARAM] [--one-line] target
 | `target` | hunt name, file.py:attr, or package.module:attr |
 | `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
 | `--one-line` | print the KQL on one line instead of one operator per line |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -94,13 +101,14 @@ Validates the query against the schema (unknown columns, wrong types, lint warni
 running it. Exits with 1 if there are errors.
 
 ```
-cindertrace check [-h] [-p PARAM] target
+cindertrace check [-h] [-p PARAM] [--env-file PATH] target
 ```
 
 | Option | Meaning |
 |---|---|
 | `target` | hunt name, file.py:attr, or package.module:attr |
 | `-p, --param PARAM` | name=value (JSON or plain text) (repeatable) |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -118,7 +126,7 @@ clock is fixed at 2026-06-01 12:00 UTC, so with the same `--seed` every run give
 rows and `ago()` means the same thing. `--save`/`--load` keep a lab between runs.
 
 ```
-cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--save SAVE] [--load LOAD] [--sqlite SQLITE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] target
+cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--save SAVE] [--load LOAD] [--sqlite SQLITE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] [--env-file PATH] target
 ```
 
 | Option | Meaning |
@@ -137,6 +145,7 @@ cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--sce
 | `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
 | `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
 | `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -157,7 +166,7 @@ Runs the query on a real service and shows the results. Query engines are read-o
 commands are refused before anything is sent.
 
 ```
-cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan TIMESPAN] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--workspace WORKSPACE] [--cluster CLUSTER] [--database DATABASE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] target
+cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan TIMESPAN] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--workspace WORKSPACE] [--cluster CLUSTER] [--database DATABASE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--check CHECK] [--env-file PATH] target
 ```
 
 | Option | Meaning |
@@ -177,6 +186,7 @@ cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan T
 | `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
 | `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
 | `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -194,13 +204,14 @@ Generate Python Table classes from schema JSON.
 Writes Python Table classes from a schema JSON file, to import in your hunts.
 
 ```
-cindertrace schema gen [-h] -o OUT json_file
+cindertrace schema gen [-h] -o OUT [--env-file PATH] json_file
 ```
 
 | Option | Meaning |
 |---|---|
 | `json_file` | a schema JSON file (from `schema pull`) |
 | `-o, --out OUT` | Python file to write (required) |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -216,7 +227,7 @@ Runs `getschema` against Defender for each table and writes the columns to JSON.
 Use it to catch schema changes in your tenant.
 
 ```
-cindertrace schema pull [-h] -o OUT [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] tables [tables ...]
+cindertrace schema pull [-h] -o OUT [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--env-file PATH] tables [tables ...]
 ```
 
 | Option | Meaning |
@@ -226,6 +237,7 @@ cindertrace schema pull [-h] -o OUT [--tenant-id TENANT_ID] [--client-id CLIENT_
 | `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
 | `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
 | `--device` | sign in with a device code instead of the browser |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -241,8 +253,12 @@ Lists the 23 built-in Defender tables with their column counts and descriptions.
 Every column is in [SCHEMA.md](SCHEMA.md).
 
 ```
-cindertrace schema tables [-h]
+cindertrace schema tables [-h] [--env-file PATH]
 ```
+
+| Option | Meaning |
+|---|---|
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -258,7 +274,7 @@ Signs in once and caches the refresh token, so later commands don't open the bro
 The token for each service is separate: log in per engine.
 
 ```
-cindertrace login [-h] [--engine {defender,sentinel,adx}] [--cluster CLUSTER] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+cindertrace login [-h] [--engine {defender,sentinel,adx}] [--cluster CLUSTER] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--env-file PATH]
 ```
 
 | Option | Meaning |
@@ -268,6 +284,7 @@ cindertrace login [-h] [--engine {defender,sentinel,adx}] [--cluster CLUSTER] [-
 | `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
 | `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
 | `--device` | sign in with a device code instead of the browser |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -284,8 +301,12 @@ Delete cached sign-in tokens.
 Deletes `~/.cindertrace/tokens.json`.
 
 ```
-cindertrace logout [-h]
+cindertrace logout [-h] [--env-file PATH]
 ```
+
+| Option | Meaning |
+|---|---|
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -302,7 +323,7 @@ uploads it as real tables in your test database, inside a `cindertrace` folder. 
 replaces earlier uploads, and refuses to touch tables outside that folder.
 
 ```
-cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--tables [TABLES ...]]
+cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce}] [--tables [TABLES ...]] [--env-file PATH]
 ```
 
 | Option | Meaning |
@@ -317,6 +338,7 @@ cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-
 | `--days DAYS` | spread the events over the last N days (default 5) |
 | `--scenario {phishing,bruteforce}` | plant an attack scenario (repeatable) |
 | `--tables TABLES` | only these tables |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -333,7 +355,7 @@ List the tables cindertrace uploaded.
 Lists the tables in the `cindertrace` folder.
 
 ```
-cindertrace adx tables [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+cindertrace adx tables [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--env-file PATH]
 ```
 
 | Option | Meaning |
@@ -343,6 +365,7 @@ cindertrace adx tables [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-
 | `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
 | `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
 | `--device` | sign in with a device code instead of the browser |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -357,7 +380,7 @@ Drop every table cindertrace uploaded (nothing else).
 Drops every table in the `cindertrace` folder, and nothing else.
 
 ```
-cindertrace adx drop [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device]
+cindertrace adx drop [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--env-file PATH]
 ```
 
 | Option | Meaning |
@@ -367,6 +390,7 @@ cindertrace adx drop [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id
 | `--tenant-id TENANT_ID` | directory (tenant) ID (default $CINDERTRACE_TENANT_ID) |
 | `--client-id CLIENT_ID` | app registration's client ID (default $CINDERTRACE_CLIENT_ID) |
 | `--device` | sign in with a device code instead of the browser |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
@@ -383,18 +407,68 @@ which headers are ignored, and which table columns would stay empty. Nothing is 
 `CsvMapping` in Python to rename or convert columns, then `LabStore.load_csv`.
 
 ```
-cindertrace csv [-h] table file
+cindertrace csv [-h] [--env-file PATH] table file
 ```
 
 | Option | Meaning |
 |---|---|
 | `table` | table name, e.g. DeviceLogonEvents |
 | `file` | the CSV file |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 
 Examples:
 
 ```bash
 cindertrace csv DeviceLogonEvents exported_logons.csv
+```
+
+### `cindertrace env export`
+
+Print a settings file as commands for your shell.
+
+Prints a settings file as commands for your shell, with every value quoted so nothing in
+it runs. Load the output into the current terminal as shown. A file that holds a secret
+(a name ending in SECRET, PASSWORD or _TOKEN) is refused.
+
+```
+cindertrace env export [-h] [--shell {sh,bash,zsh,pwsh,powershell,cmd}] [--env-file PATH] [file]
+```
+
+| Option | Meaning |
+|---|---|
+| `file` | settings file (default: --env-file, then $CINDERTRACE_ENV_FILE, then .env) |
+| `--shell {sh,bash,zsh,pwsh,powershell,cmd}` | shell to write for (default: pwsh on Windows, sh elsewhere) |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
+
+Examples:
+
+```bash
+eval "$(cindertrace env export .env)"
+cindertrace env export .env.work --shell pwsh | Out-String | Invoke-Expression
+```
+
+### `cindertrace env check`
+
+List each setting and where it comes from, without values.
+
+Lists every setting cindertrace reads, and any extra name in the file, with where its value
+comes from: `environment`, `file` (only the file has it), `environment (file differs)` or
+`not set`. Values are never printed, so the output is safe to paste.
+
+```
+cindertrace env check [-h] [--env-file PATH] [file]
+```
+
+| Option | Meaning |
+|---|---|
+| `file` | settings file to compare (default: --env-file, then $CINDERTRACE_ENV_FILE) |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
+
+Examples:
+
+```bash
+cindertrace env check
+cindertrace env check .env.work
 ```
 
 ## Environment variables
@@ -405,6 +479,8 @@ cindertrace csv DeviceLogonEvents exported_logons.csv
 | `CINDERTRACE_CLIENT_ID` | sign-in | the app registration's client ID |
 | `CINDERTRACE_CLIENT_SECRET` | sign-in | app-only sign-in with a secret (never put it on the command line) |
 | `CINDERTRACE_TOKEN_CACHE` | sign-in | `off` to keep no tokens on disk |
+| `CINDERTRACE_ENV_FILE` | every command | settings file to load first, as if `--env-file` were given |
+| `CINDERTRACE_ERROR_LOG` | every command | append each error to this file as one JSON line (time, version, code, message, hint, query, details) |
 | `CINDERTRACE_ADX_CLUSTER` | `run`, `login`, `adx` | Data Explorer cluster URL |
 | `CINDERTRACE_ADX_DATABASE` | `run`, `adx` | Data Explorer database name |
 | `CINDERTRACE_COLORS` | output | colour palette: `TrueColor` (default), `StandardColor`, `PaletteColor` |
@@ -414,12 +490,15 @@ cindertrace csv DeviceLogonEvents exported_logons.csv
 | `CINDERTRACE_AUTH` | tests | `device` makes the integration tests sign in with a device code |
 
 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` work when the `CINDERTRACE_` ones
-aren't set. A handy pattern is a `.env` file (git ignores it) loaded into the current terminal with
-`set -a; source .env; set +a`, once per terminal window.
+aren't set. Keep the others in a `.env` file (git ignores it) and load it with `--env-file .env`, or
+into the terminal with `eval "$(cindertrace env export .env)"` (bash, zsh) or
+`cindertrace env export .env --shell pwsh | Out-String | Invoke-Expression` (PowerShell). A variable
+already set in the terminal wins over the file. A secret never goes in the file.
 
 ## Exit codes
 
-`0` success; `1` validation errors (`check`) or a failed run; `2` bad command-line arguments.
+`0` success; `1` validation errors (`check`), a failed run, or any cindertrace error (printed as
+`Error:` and `Hint:` lines, without a traceback); `2` bad command-line arguments.
 
 ## Scripts in the repository
 

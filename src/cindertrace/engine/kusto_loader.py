@@ -22,12 +22,12 @@ import uuid
 from typing import Any, Iterable, Mapping, Sequence
 
 from ..auth import credential_from_env, kusto_scope
-from ..errors import EngineError, KqlValueError
+from ..errors import EngineError, QueryBuildError, error_from_response
 from ..kqltypes import KqlType
 from ..literals import ident, quote_string
 from ..results import ResultSet
 from .azure import parse_kusto_v1_response
-from .defender import Transport, _error_message, _urllib_transport
+from .defender import Transport, _urllib_transport
 
 FOLDER = "cindertrace"
 
@@ -74,7 +74,7 @@ class KustoLoader:
     def __init__(self, cluster: str, database: str, credential: Any = None, *, transport: Transport | None = None,
                  timeout: float = 300, folder: str = FOLDER):
         if not folder.replace("_", "").isalnum():
-            raise KqlValueError("folder must be letters, digits or _")
+            raise QueryBuildError("folder must be letters, digits or _")
         self.cluster = cluster.rstrip("/")
         self.database = database
         self.credential = credential or credential_from_env()
@@ -91,7 +91,7 @@ class KustoLoader:
         body = json.dumps({"db": self.database, "csl": command}).encode("utf-8")
         status, _, raw = self.transport(f"{self.cluster}/v1/rest/mgmt", headers, body, self.timeout)
         if status >= 400:
-            raise EngineError(f"Kusto command failed ({status}): {_error_message(raw)}")
+            raise error_from_response(status, raw, engine="kusto", label="Kusto command")
         return parse_kusto_v1_response(json.loads(raw.decode("utf-8")))
 
     # -- what's there ------------------------------------------------------------

@@ -25,14 +25,15 @@ from cindertrace.lab import LabStore
 6. [Validation](#6-validation)
 7. [Engines](#7-engines)
 8. [Signing in](#8-signing-in)
-9. [Results](#9-results)
-10. [Hearth: analysis in Python](#10-hearth-analysis-in-python)
-11. [The lab](#11-the-lab)
-12. [Schemas](#12-schemas)
-13. [Hunts](#13-hunts)
-14. [Types, literals and errors](#14-types-literals-and-errors)
-15. [Terminal output](#15-terminal-output)
-16. [Command line entry points](#16-command-line-entry-points)
+9. [Settings files](#9-settings-files)
+10. [Results](#10-results)
+11. [Hearth: analysis in Python](#11-hearth-analysis-in-python)
+12. [The lab](#12-the-lab)
+13. [Schemas](#13-schemas)
+14. [Hunts](#14-hunts)
+15. [Types, literals and errors](#15-types-literals-and-errors)
+16. [Terminal output](#16-terminal-output)
+17. [Command line entry points](#17-command-line-entry-points)
 - [Everything else](#everything-else)
 - [Appendix A: what the lab engine runs](#appendix-a-what-the-lab-engine-runs)
 - [Appendix B: syntax-tree classes](#appendix-b-syntax-tree-classes)
@@ -856,7 +857,7 @@ ValidationReport(issues: 'list[Issue]' = <factory>, columns: 'dict[str, KqlType 
 - `.errors` *(property)*: Issues that stop the query from being sent.
 - `.warnings` *(property)*: Lint findings: the query runs, but may not do what you mean.
 - `.ok` *(property)*: True when there are no errors.
-- `.raise_for_errors()`: Raise KqlSchemaError listing the errors, or return self.
+- `.raise_for_errors()`: Raise QueryValidationError listing the errors, or return self.
 
 ### class `Issue(level, message, step=None, operator='')`
 <sub>`cindertrace.validate`</sub>
@@ -1018,17 +1019,61 @@ Refresh tokens (and unexpired access tokens) on disk, file mode 0600.
 
 AccessToken(token: 'str', expires_on: 'float')
 
-### class `AuthError` (EngineError)
-<sub>`cindertrace.auth`</sub>
-
-Sign-in failed; the message carries Entra ID's explanation.
-
 ### `kusto_scope(cluster)`
 <sub>`cindertrace.auth`</sub>
 
 The token scope for a Kusto cluster: `<cluster>/.default`.
 
-## 9. Results
+## 9. Settings files
+
+`load_env` reads a `.env`-style file into the environment the same way on macOS, Linux and Windows.
+A variable that is already set wins over the file, and a file can't hold a secret. From a terminal,
+`--env-file PATH` loads one before any command, and `cindertrace env export` prints it for your shell.
+
+### `load_env(path='.env', *, override=False, environ=None)`
+<sub>`cindertrace.envfile`</sub>
+
+Load a settings file into the environment (`os.environ` by default) and return what was set.
+
+A variable already in the environment is kept unless `override=True`, so a one-off `export`
+or `$env:NAME = ...` in the terminal still wins over the file.
+
+### `read_env_file(path, *, allow_secrets=False)`
+<sub>`cindertrace.envfile`</sub>
+
+Read a settings file (UTF-8, with or without a byte-order mark, any line endings).
+
+### `parse_env(text, *, source='<text>', allow_secrets=False)`
+<sub>`cindertrace.envfile`</sub>
+
+Parse settings-file text into `{name: value}`. `source` names the file in error messages.
+
+Raises :class:`EnvFileError` for a line that isn't `NAME=value` and :class:`SecretInEnvFileError`
+for a secret (unless `allow_secrets`, which only tests should use).
+
+### `shell_exports(values, shell='sh')`
+<sub>`cindertrace.envfile`</sub>
+
+Lines that set these variables in a shell: `sh`/`bash`/`zsh`, `pwsh`/`powershell` or `cmd`.
+
+Every value is quoted for that shell, so nothing in it is run or expanded.
+
+### `check_settings(path=None, environ=None)`
+<sub>`cindertrace.envfile`</sub>
+
+Where each known setting (and each name in the file) comes from. Never includes values.
+
+### class `EnvSetting(name, source, description='')`
+<sub>`cindertrace.envfile`</sub>
+
+One row of `cindertrace env check`: a setting, where its value comes from, and what it's for.
+
+### `is_secret_name(name)`
+<sub>`cindertrace.envfile`</sub>
+
+True for names that hold secrets (ending in SECRET, PASSWORD, PASSWD or _TOKEN).
+
+## 10. Results
 
 Every engine returns a `ResultSet`: the rows as dicts with Python types (datetimes, timedeltas,
 lists/dicts for dynamic), plus the query that produced them. It is a `Hearth`, so everything in
@@ -1083,7 +1128,7 @@ Parse the datetime text Kusto returns (7 fractional digits, trailing Z) to a UTC
 
 '1.02:03:04.5' -> timedelta.
 
-## 10. Hearth: analysis in Python
+## 11. Hearth: analysis in Python
 
 `Hearth` is cindertrace's table class for working with data in Python: filter with masks, group,
 count, pivot, merge, and save. `h["Col"]` is a `Series`; comparing a Series gives a `Mask` you
@@ -1181,7 +1226,7 @@ Rows of a Hearth split by key columns. Get one with `h.groupby('A', 'B')`.
 - `.count(name='count')`: same as `.size`.
 - `.apply(fn)`: group key -> fn(group as a Hearth).
 
-## 11. The lab
+## 12. The lab
 
 Local data for the lab engine: fake Defender data with a shared set of users and devices,
 planted attack scenarios, your own rows and CSVs, or snapshots from a real engine.
@@ -1354,7 +1399,7 @@ Usually reached through `LabStore.fake(rows=..., seed=..., days=..., now=...)`.
 
 n random lowercase letters (for IDs).
 
-## 12. Schemas
+## 13. Schemas
 
 Table definitions. The 23 Defender Advanced Hunting tables ship as `cindertrace.schema.defender`
 (generated from `schema/data/defender.json`); see [SCHEMA.md](SCHEMA.md) for every column.
@@ -1448,7 +1493,7 @@ Binds each table's columns to it and lets the class be piped (`Table | where(...
 - `.search(predicate, *, tables=None, case_sensitive=False)`: Free-text search across columns (and tables). Slow on big tables: scope it first.
 - `.top_hitters(n, of, by=None)`: Most frequent values (or largest sums of `by`). The lab computes it exactly.
 
-## 13. Hunts
+## 14. Hunts
 
 Hunts are plain functions that return a Query, registered with `@hunt` so the CLI and tests can
 find them. The built-in ones are listed after the API.
@@ -1616,7 +1661,7 @@ Per sender: how many emails, delivered vs blocked, clicks, and attachments.
 - **MITRE ATT&CK:** T1566
 - **Tags:** email
 
-## 14. Types, literals and errors
+## 15. Types, literals and errors
 
 ### class `KqlType` (str, Enum)
 <sub>`cindertrace.kqltypes`</sub>
@@ -1682,42 +1727,119 @@ Typed null text such as `long(null)`.
 
 ### Errors
 
-### class `KqlError` (Exception)
+### class `CinderException(message='', *, hint=None, code=None, query=None, **details)` (Exception)
 <sub>`cindertrace.errors`</sub>
 
 Base class for every cindertrace error.
 
-### class `KqlValueError` (KqlError, ValueError)
+`message` says what went wrong, `hint` what to try next, `code` is a short stable name for
+matching, `query` is the KQL text involved (if any) and `details` holds extra facts.
+
+- `.to_dict()`: The error as plain data: type, code, message, hint, query and details.
+- `.summary()`: One line to search logs by: the code, then the details that say where it failed.
+
+### class `QueryBuildError(message='', *, hint=None, code=None, query=None, **details)` (CinderException, ValueError)
 <sub>`cindertrace.errors`</sub>
 
-A value can't be rendered or doesn't fit where it was used.
+A value can't be rendered, or doesn't fit where it was used, while building a query.
 
-### class `KqlSchemaError` (KqlError)
+### class `LengthMismatchError(columns, arguments)` (QueryBuildError)
 <sub>`cindertrace.errors`</sub>
 
-A query refers to a column or table that the schema doesn't have.
+Columns and values don't line up (for example in `datatable` rows).
 
-### class `KqlLengthMismatchError(columns, arguments)` (KqlValueError)
+### class `UnevenArgumentsError(arguments_passed)` (QueryBuildError)
 <sub>`cindertrace.errors`</sub>
 
-Raised when columns and arguments don't line up.
+Arguments must come in pairs, but an odd number was passed.
 
-### class `KqlUnevenArgumentError(arguments_passed)` (KqlValueError)
+### class `QueryValidationError(message='', *, issues=None, **kwargs)` (CinderException)
 <sub>`cindertrace.errors`</sub>
 
-Raised when arguments must come in pairs but an odd number was passed.
+The validator found errors (or a table or column isn't in the schema); nothing was sent.
 
-### class `LabUnsupportedError` (KqlError, NotImplementedError)
+`issues` lists the validator's findings, each with its step number and operator.
+
+- `.to_dict()`: As for every error, plus `issues` (level, step, operator, message).
+
+### class `LabUnsupportedError(message='', *, hint=None, code=None, query=None, **details)` (CinderException, NotImplementedError)
 <sub>`cindertrace.errors`</sub>
 
-The local lab engine doesn't implement this operator or function yet.
+The local lab doesn't implement this operator or function yet. Real engines may still run it.
 
-### class `EngineError` (KqlError)
+### class `EngineError(message='', *, hint=None, code=None, query=None, **details)` (CinderException)
 <sub>`cindertrace.errors`</sub>
 
-A remote engine (Defender, Log Analytics, ADX) rejected or failed a query.
+A real engine (Defender, Log Analytics, Data Explorer) refused or failed a query.
 
-## 15. Terminal output
+`details` may hold `engine`, `status` (HTTP), `server_code` (the service's own error code),
+`line` and `position` (where in the query), `retry_after` (seconds) and `limit`.
+
+- `.engine` *(property)*: The engine's name, such as `"defender"` or `"kusto"`.
+- `.status` *(property)*: The HTTP status, when the error came from a response.
+
+### class `AuthError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+Sign-in failed; the message carries Entra ID's explanation.
+
+### class `PermissionDeniedError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+Signed in, but the account or app isn't allowed to run this query or read this table (401 or 403).
+
+### class `QueryRejectedError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+The engine couldn't parse or resolve the query (a syntax or semantic error). `line` and
+`position` say where, when the engine reports it; `str()` shows the line with a caret under it.
+
+- `.line` *(property)*: 1-based line in the query text, when the engine reported it.
+- `.position` *(property)*: 1-based column in that line, when the engine reported it.
+
+### class `ThrottledError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+The engine kept answering 429 (too many requests) after every retry. `retry_after` is in seconds.
+
+- `.retry_after` *(property)*: Seconds the engine asked to wait, when it said.
+
+### class `LimitExceededError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+The query hit a service limit: result size, memory, run time or quota. `limit` names it.
+
+- `.limit` *(property)*: Which limit: `"result_size"`, `"memory"`, `"timeout"`, `"quota"`, `"request_size"` or `"service_limit"` (the engine said a limit was hit without saying which).
+
+### class `ControlCommandRefusedError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+cindertrace refused to send a control command (text starting with `.`, such as `.drop`).
+
+### class `EngineUnavailableError(message='', *, hint=None, code=None, query=None, **details)` (EngineError)
+<sub>`cindertrace.errors`</sub>
+
+The engine couldn't be reached or failed on its side (network error, timeout, 5xx).
+
+### class `EnvFileError(message='', *, hint=None, code=None, query=None, **details)` (CinderException)
+<sub>`cindertrace.errors`</sub>
+
+A settings (`.env`) file couldn't be read. `path` and `line` say where; values are never shown.
+
+### class `SecretInEnvFileError(message='', *, hint=None, code=None, query=None, **details)` (EnvFileError)
+<sub>`cindertrace.errors`</sub>
+
+A settings file holds a client secret. Secrets only ever come from the environment itself.
+
+### `error_from_response(status, raw, *, engine, query=None, label=None)`
+<sub>`cindertrace.errors`</sub>
+
+Turn an engine's HTTP error response into the most specific :class:`EngineError`.
+
+Reads the JSON error shapes used by Microsoft Graph, Log Analytics and Data Explorer, including
+nested `innererror` objects, and picks out the most specific code, message and position.
+
+## 16. Terminal output
 
 ### class `Terminal`
 <sub>`cindertrace.console.terminal`</sub>
@@ -1768,7 +1890,7 @@ Standard 16-color ANSI codes (Widest compatibility, works everywhere)
 
 Reset, bold, dim and underline codes.
 
-## 16. Command line entry points
+## 17. Command line entry points
 
 The commands themselves are documented in [CLI.md](CLI.md).
 
@@ -1780,7 +1902,8 @@ Run the `cindertrace` command with these arguments (default: the real command li
 ### `run()`
 <sub>`cindertrace.cli`</sub>
 
-Console-script entry point: tolerate `| head` closing the pipe early.
+Console-script entry point: cindertrace errors print as a message and hint (exit code 1), and
+`| head` closing the pipe early is not an error.
 
 ### `resolve(target, params)`
 <sub>`cindertrace.cli`</sub>
@@ -1794,6 +1917,11 @@ Public names not covered above, by module.
 ### `cindertrace.cli`
 
 - function `build_parser()`: The argument parser for the `cindertrace` command (also used to generate docs/CLI.md).
+- function `report_error(error, file=None)`: Print a cindertrace error for a person: the message in red, the hint, then a one-line summary (code and details) to search for. With `CINDERTRACE_ERROR_LOG` set, also append it to that file.
+- function `log_error(error, path=None)`: Append the error to a JSON Lines file (`path`, else `$CINDERTRACE_ERROR_LOG`; nothing if neither).
+
+  Each line is `to_dict()` plus the UTC time and cindertrace version, so past failures can be
+  searched later. It holds the query text but never result rows or secrets.
 
 ## Appendix A: what the lab engine runs
 

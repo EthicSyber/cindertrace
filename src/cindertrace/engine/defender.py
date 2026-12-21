@@ -15,10 +15,11 @@ from __future__ import annotations
 import json
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable
 
-from ..errors import EngineError
+from ..errors import EngineError, EngineUnavailableError, ThrottledError, error_from_response
 from ..kqltypes import KqlType
 from ..results import ResultSet, coerce_value
 from .base import Engine, iso8601_timespan
@@ -37,6 +38,10 @@ def _urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: f
             return resp.status, dict(resp.headers), resp.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read()
+    except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+        reason = getattr(e, "reason", e)
+        raise EngineUnavailableError(f"Couldn't reach {urllib.parse.urlsplit(url).netloc}: {reason}",
+                                     url=url) from e
 
 
 class DefenderEngine(Engine):
@@ -69,14 +74,18 @@ class DefenderEngine(Engine):
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8",
                        "Accept": "application/json"}
             status, resp_headers, raw = self.transport(self.url, headers, payload, self.timeout)
-            if status == 429 and attempt < self.max_retries:
-                wait = _retry_after(resp_headers, attempt)
-                time.sleep(wait)
+            error = error_from_response(status, raw, engine=self.name, query=text,
+                                        label="Defender advanced hunting") if status >= 400 else None
+            if isinstance(error, ThrottledError) and attempt < self.max_retries:
+                time.sleep(_retry_after(resp_headers, attempt))
                 continue
-            if status >= 400:
-                raise EngineError(f"Defender advanced hunting returned {status}: {_error_message(raw)}")
+            if isinstance(error, ThrottledError):
+                error.details["retry_after"] = _retry_after(resp_headers, attempt)
+                error.message = f"Defender advanced hunting kept throttling (429) after {attempt + 1} tries"
+            if error is not None:
+                raise error
             return parse_hunting_response(json.loads(raw.decode("utf-8")))
-        raise EngineError("Defender advanced hunting kept throttling (429); try again later")
+        raise EngineError("unreachable")  # pragma: no cover - the loop always returns or raises
 
 
 def parse_hunting_response(data: dict[str, Any]) -> ResultSet:
@@ -119,15 +128,6 @@ def _retry_after(headers: dict[str, str], attempt: int) -> float:
             except ValueError:
                 break
     return min(2 ** attempt * 5, 60)
-
-
-def _error_message(raw: bytes) -> str:
-    try:
-        data = json.loads(raw.decode("utf-8"))
-        err = data.get("error", data)
-        return err.get("message") or json.dumps(err)
-    except (ValueError, AttributeError):
-        return raw[:500].decode("utf-8", errors="replace")
 
 
 def _default_credential(tenant_id: str | None, client_id: str | None, client_secret: str | None) -> Any:

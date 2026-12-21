@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from cindertrace import F, KqlSchemaError, col, join, project, render, summarize, take, where
+from cindertrace import F, QueryValidationError, col, join, project, render, summarize, take, where
 from cindertrace.lab import LabStore
 from cindertrace.results import ResultSet
 from cindertrace.schema.defender import DeviceLogonEvents as L, EmailAttachmentInfo as A, EmailEvents as E
@@ -58,7 +58,7 @@ def test_type_mismatch_warnings():
 
 
 def test_raise_for_errors():
-    with pytest.raises(KqlSchemaError):
+    with pytest.raises(QueryValidationError):
         validate(L | project(col("Nope"))).raise_for_errors()
 
 
@@ -190,5 +190,5 @@ def test_second_copy_of_the_package_gets_a_clear_error():
     FakeMeta = type("TableMeta", (type,), {})
     stranger = FakeMeta("Stranger", (), {"__tablename__": "Stranger"})
     assert not isinstance(stranger, Real)
-    with pytest.raises(KqlSchemaError, match="second copy of cindertrace"):
+    with pytest.raises(QueryValidationError, match="second copy of cindertrace"):
         SchemaRegistry([stranger])

@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from cindertrace import F, EngineError, KqlSchemaError, col, hunts, project, take, where
+from cindertrace import F, EngineError, QueryValidationError, col, hunts, project, take, where
 from cindertrace.cli import main
 from cindertrace.engine.base import ensure_read_only, iso8601_timespan
 from cindertrace.engine.defender import DefenderEngine, parse_hunting_response
@@ -78,7 +78,7 @@ def test_defender_engine_errors_and_validation():
     engine = DefenderEngine(FakeCred(), transport=lambda *a: (400, {}, b'{"error":{"message":"bad column"}}'))
     with pytest.raises(EngineError, match="bad column"):
         engine.execute(P | where(P.Timestamp > F.ago("1d")) | take(1))
-    with pytest.raises(KqlSchemaError, match="not sent"):
+    with pytest.raises(QueryValidationError, match="not sent"):
         engine.execute(P | project(col("NotAColumn")))
 
 

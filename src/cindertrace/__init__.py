@@ -14,9 +14,11 @@
 from __future__ import annotations
 
 from .errors import (
-    EngineError, KqlError, KqlLengthMismatchError, KqlSchemaError, KqlUnevenArgumentError,
-    KqlValueError, LabUnsupportedError,
+    AuthError, CinderException, ControlCommandRefusedError, EngineError, EngineUnavailableError, EnvFileError,
+    LabUnsupportedError, LengthMismatchError, LimitExceededError, PermissionDeniedError, QueryBuildError,
+    QueryRejectedError, QueryValidationError, SecretInEnvFileError, ThrottledError, UnevenArgumentsError,
 )
+from .envfile import load_env
 from .expr import STAR, Alias, ColumnRef, Expr, FuncCall, Literal, Raw, SortKey, col, lit
 from .hearth import Hearth, Series
 from .functions import F
@@ -63,6 +65,22 @@ __all__ = [
     "sample_distinct", "search", "find", "top_hitters", "evaluate", "bag_unpack", "pivot", "narrow", "not_", "percentile", "percentiles", "binary_and", "binary_not", "bag_pack",
     "next_", "row_window_session",
     "Expr", "ColumnRef", "FuncCall", "Literal", "Raw", "Alias", "SortKey",
-    "KqlError", "KqlValueError", "KqlSchemaError", "KqlLengthMismatchError",
-    "KqlUnevenArgumentError", "LabUnsupportedError", "EngineError",
+    "CinderException", "QueryBuildError", "QueryValidationError", "LengthMismatchError",
+    "UnevenArgumentsError", "LabUnsupportedError", "EngineError", "AuthError", "PermissionDeniedError",
+    "QueryRejectedError", "ThrottledError", "LimitExceededError", "ControlCommandRefusedError",
+    "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "load_env",
 ]
+
+
+def __getattr__(name: str):
+    """The 0.1 error names (``KqlError`` and friends) still import, with a DeprecationWarning."""
+    from . import errors
+
+    if name in errors._OLD_NAMES:
+        import warnings
+
+        new = errors._OLD_NAMES[name]
+        warnings.warn(f"{name} is now {new}; the old name is removed in cindertrace 0.3.",
+                      DeprecationWarning, stacklevel=2)
+        return getattr(errors, new)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

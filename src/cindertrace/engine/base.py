@@ -5,7 +5,7 @@ import datetime as _dt
 import re
 from typing import Any
 
-from ..errors import EngineError, KqlSchemaError
+from ..errors import ControlCommandRefusedError, EngineError, QueryValidationError
 from ..query import Query, as_query
 from ..results import ResultSet
 
@@ -30,7 +30,9 @@ class Engine:
 
                 report = validate(q, self.registry, lint=False)
                 if report.errors:
-                    raise KqlSchemaError("Query failed validation, not sent:\n" + "\n".join(map(str, report.errors)))
+                    raise QueryValidationError(
+                        "Query failed validation, not sent:\n" + "\n".join(map(str, report.errors)),
+                        issues=report.errors, query=q.render(pretty=True))
             text = q.render(pretty=True)
         ensure_read_only(text)
         return text
@@ -38,7 +40,12 @@ class Engine:
     def execute(self, query: Any, *, timespan: Any = None, **kwargs: Any) -> ResultSet:
         """Validate, render and run a query; return a ResultSet. Refuses control commands."""
         text = self.prepare(query)
-        result = self._run(text, timespan, **kwargs)
+        try:
+            result = self._run(text, timespan, **kwargs)
+        except EngineError as e:
+            if e.query is None:
+                e.query = text  # so a rejected query can point at the line the engine named
+            raise
         result.query = text
         return result
 
@@ -57,7 +64,9 @@ def ensure_read_only(text: str) -> None:
     stripped = _strip_strings_and_comments(text)
     for statement in _STATEMENT_SPLIT.split(stripped):
         if statement.strip().startswith("."):
-            raise EngineError("Control commands (starting with '.') aren't allowed; cindertrace only runs queries.")
+            raise ControlCommandRefusedError(
+                "Control commands (starting with '.') aren't allowed; cindertrace only runs queries.",
+                command=statement.strip().split(None, 1)[0], query=text)
 
 
 def _strip_strings_and_comments(text: str) -> str:

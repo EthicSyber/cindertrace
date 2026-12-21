@@ -8,7 +8,7 @@ from cindertrace import (
     make_series, mv_expand, parse, print_, project, project_away, project_rename, range_, serialize,
     sort, summarize, take, top, union, where,
 )
-from cindertrace.errors import KqlSchemaError
+from cindertrace.errors import QueryValidationError
 
 UTC = dt.timezone.utc
 T0 = dt.datetime(2026, 6, 1, 10, 0, tzinfo=UTC)
@@ -201,9 +201,9 @@ def test_iff_case_extract_split(lab):
 
 
 def test_errors_are_helpful(lab):
-    with pytest.raises(KqlSchemaError, match="Lab has no table"):
+    with pytest.raises(QueryValidationError, match="Lab has no table"):
         run(lab, Table("Nope") | take(1))
-    with pytest.raises(KqlSchemaError, match="not found"):
+    with pytest.raises(QueryValidationError, match="not found"):
         run(lab, L | where(col("Nope") == 1))
     with pytest.raises(LabUnsupportedError):
         run(lab, L | where(F.some_exotic_function(User)))

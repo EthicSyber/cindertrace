@@ -16,11 +16,11 @@ import uuid
 from typing import Any
 
 from ..auth import SCOPE_LOG_ANALYTICS, credential_from_env, kusto_scope
-from ..errors import EngineError
+from ..errors import EngineError, ThrottledError, error_from_response
 from ..kqltypes import KqlType
 from ..results import ResultSet, coerce_value
 from .base import Engine, iso8601_timespan
-from .defender import Transport, _error_message, _retry_after, _urllib_transport
+from .defender import Transport, _retry_after, _urllib_transport
 
 LOG_ANALYTICS_URL = "https://api.loganalytics.azure.com/v1/workspaces/{workspace}/query"
 
@@ -50,13 +50,18 @@ class _RestEngine(Engine):
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8",
                        "Accept": "application/json", **(extra_headers or {})}
             status, resp_headers, raw = self.transport(url, headers, body, self.timeout)
-            if status == 429 and attempt < self.max_retries:
+            error = error_from_response(status, raw, engine=self.name, label=type(self).__name__) \
+                if status >= 400 else None
+            if isinstance(error, ThrottledError) and attempt < self.max_retries:
                 time.sleep(_retry_after(resp_headers, attempt))
                 continue
-            if status >= 400:
-                raise EngineError(f"{type(self).__name__} returned {status}: {_error_message(raw)}")
+            if isinstance(error, ThrottledError):
+                error.details["retry_after"] = _retry_after(resp_headers, attempt)
+                error.message = f"{type(self).__name__} kept throttling (429) after {attempt + 1} tries"
+            if error is not None:
+                raise error
             return status, raw
-        raise EngineError(f"{type(self).__name__}: kept throttling (429); try again later")
+        raise EngineError("unreachable")  # pragma: no cover - the loop always returns or raises
 
 
 class LogAnalyticsEngine(_RestEngine):

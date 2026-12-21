@@ -114,7 +114,14 @@ ones aren't set. Without a secret, sign-in opens the browser on a desktop and us
 over SSH or on a machine with no display (`credential_from_env(interactive="device")` forces it).
 """, ["auth:credential_from_env", "auth:BrowserCredential", "auth:DeviceCodeCredential",
       "auth:SecretCredential", "auth:StaticTokenCredential", "auth:TokenCache", "auth:AccessToken",
-      "auth:AuthError", "auth:kusto_scope"]),
+      "auth:kusto_scope"]),
+
+    ("Settings files", """
+`load_env` reads a `.env`-style file into the environment the same way on macOS, Linux and Windows.
+A variable that is already set wins over the file, and a file can't hold a secret. From a terminal,
+`--env-file PATH` loads one before any command, and `cindertrace env export` prints it for your shell.
+""", ["envfile:load_env", "envfile:read_env_file", "envfile:parse_env", "envfile:shell_exports",
+      "envfile:check_settings", "envfile:EnvSetting", "envfile:is_secret_name"]),
 
     ("Results", """
 Every engine returns a `ResultSet`: the rows as dicts with Python types (datetimes, timedeltas,
@@ -153,9 +160,12 @@ find them. The built-in ones are listed after the API.
     ("Types, literals and errors", "", ["kqltypes:KqlType", "kqltypes:infer_type", "## Literals",
       "literals:to_literal", "literals:quote_string", "literals:ident", "literals:is_plain_ident",
       "literals:parse_timespan", "literals:timespan_literal", "literals:datetime_literal",
-      "literals:dynamic_literal", "literals:null_literal", "## Errors", "errors:KqlError",
-      "errors:KqlValueError", "errors:KqlSchemaError", "errors:KqlLengthMismatchError",
-      "errors:KqlUnevenArgumentError", "errors:LabUnsupportedError", "errors:EngineError"]),
+      "literals:dynamic_literal", "literals:null_literal", "## Errors", "errors:CinderException",
+      "errors:QueryBuildError", "errors:LengthMismatchError", "errors:UnevenArgumentsError",
+      "errors:QueryValidationError", "errors:LabUnsupportedError", "errors:EngineError", "errors:AuthError",
+      "errors:PermissionDeniedError", "errors:QueryRejectedError", "errors:ThrottledError",
+      "errors:LimitExceededError", "errors:ControlCommandRefusedError", "errors:EngineUnavailableError",
+      "errors:EnvFileError", "errors:SecretInEnvFileError", "errors:error_from_response"]),
 
     ("Terminal output", "", ["console.terminal:Terminal", "console.terminal:format_cell",
       "console.terminal:render_table", "console.color_registry:ColorRegistry",
@@ -512,6 +522,15 @@ CLI_NOTES: dict[str, tuple[str, list[str]]] = {
             "which headers are ignored, and which table columns would stay empty. Nothing is loaded; use\n"
             "`CsvMapping` in Python to rename or convert columns, then `LabStore.load_csv`.",
             ["cindertrace csv DeviceLogonEvents exported_logons.csv"]),
+    "env export": ("Prints a settings file as commands for your shell, with every value quoted so nothing in\n"
+                   "it runs. Load the output into the current terminal as shown. A file that holds a secret\n"
+                   "(a name ending in SECRET, PASSWORD or _TOKEN) is refused.",
+                   ["eval \"$(cindertrace env export .env)\"",
+                    "cindertrace env export .env.work --shell pwsh | Out-String | Invoke-Expression"]),
+    "env check": ("Lists every setting cindertrace reads, and any extra name in the file, with where its value\n"
+                  "comes from: `environment`, `file` (only the file has it), `environment (file differs)` or\n"
+                  "`not set`. Values are never printed, so the output is safe to paste.",
+                  ["cindertrace env check", "cindertrace env check .env.work"]),
 }
 
 CLI_INTRO = """
@@ -558,6 +577,8 @@ CLI_ENV = """
 | `CINDERTRACE_CLIENT_ID` | sign-in | the app registration's client ID |
 | `CINDERTRACE_CLIENT_SECRET` | sign-in | app-only sign-in with a secret (never put it on the command line) |
 | `CINDERTRACE_TOKEN_CACHE` | sign-in | `off` to keep no tokens on disk |
+| `CINDERTRACE_ENV_FILE` | every command | settings file to load first, as if `--env-file` were given |
+| `CINDERTRACE_ERROR_LOG` | every command | append each error to this file as one JSON line (time, version, code, message, hint, query, details) |
 | `CINDERTRACE_ADX_CLUSTER` | `run`, `login`, `adx` | Data Explorer cluster URL |
 | `CINDERTRACE_ADX_DATABASE` | `run`, `adx` | Data Explorer database name |
 | `CINDERTRACE_COLORS` | output | colour palette: `TrueColor` (default), `StandardColor`, `PaletteColor` |
@@ -567,12 +588,15 @@ CLI_ENV = """
 | `CINDERTRACE_AUTH` | tests | `device` makes the integration tests sign in with a device code |
 
 `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET` work when the `CINDERTRACE_` ones
-aren't set. A handy pattern is a `.env` file (git ignores it) loaded into the current terminal with
-`set -a; source .env; set +a`, once per terminal window.
+aren't set. Keep the others in a `.env` file (git ignores it) and load it with `--env-file .env`, or
+into the terminal with `eval "$(cindertrace env export .env)"` (bash, zsh) or
+`cindertrace env export .env --shell pwsh | Out-String | Invoke-Expression` (PowerShell). A variable
+already set in the terminal wins over the file. A secret never goes in the file.
 
 ## Exit codes
 
-`0` success; `1` validation errors (`check`) or a failed run; `2` bad command-line arguments.
+`0` success; `1` validation errors (`check`), a failed run, or any cindertrace error (printed as
+`Error:` and `Hint:` lines, without a traceback); `2` bad command-line arguments.
 
 ## Scripts in the repository
 

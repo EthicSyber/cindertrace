@@ -41,6 +41,8 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 | `engine/local.py`, `engine/lab_functions.py` | the lab interpreter and its scalar functions |
 | `engine/kusto_loader.py` | the only code that writes anywhere: fake data into a `cindertrace` folder in ADX |
 | `auth.py` | Entra sign-in (browser + PKCE, device code, client secret) and the token cache |
+| `errors.py` | `CinderException` and its tree; `error_from_response` turns engine HTTP errors into specific classes |
+| `envfile.py` | `.env` parsing, `load_env`, shell export; refuses secrets in files |
 | `lab/` | `LabStore`, SQLite store, CSV mapping, fake data, planted attack scenarios |
 | `hearth.py`, `results.py`, `console/` | Hearth tables, `ResultSet`, terminal output |
 | `schema/data/defender.json` | the bundled schema; `schema/defender.py` is generated from it |
@@ -57,6 +59,11 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 **Engines are read-only.** Every engine validates before sending and refuses anything starting with `.`
 (control commands). Don't add a write path to an engine. Writing lives only in `KustoLoader`, only inside
 its own `cindertrace` folder, and never touches a table it didn't create.
+
+**Errors explain themselves.** Everything raised is a `CinderException` subclass from `errors.py`,
+with a stable `code` and a `hint` that says what to try next. Give a new kind of failure its own
+subclass rather than a bare `EngineError`. Messages and `details` never carry result rows or secrets;
+settings-file errors name the file, line and variable, never the value.
 
 **The lab follows Kusto.** When the lab and a real cluster or tenant disagree, the real engine is right.
 Fix the lab, then record the real answer as an offline test in `tests/test_kusto_answers.py`. Known
@@ -93,7 +100,7 @@ libraries, frameworks or projects as comparisons or inspiration. Microsoft and A
 fine where the connectors need them. Results are a `Hearth`, not a "DataFrame".
 
 **Secrets and data stay out of git.** Settings go in environment variables or a git-ignored `.env` /
-`.env.work`; a client secret only ever in the environment. Lab folders, `*.db`, `*.csv` and `play*.py`
+`.env.work` (loaded with `--env-file` or `load_env`); a client secret only ever in the environment. Lab folders, `*.db`, `*.csv` and `play*.py`
 scratch scripts are ignored by `.gitignore`. Integration tests print only counts, table names and column
 names, never row contents; keep it that way. Never put real tenant output (users, devices, IPs, IDs) in
 code, tests, docs or commit messages. Examples use the fake lab data.

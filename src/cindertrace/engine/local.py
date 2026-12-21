@@ -20,7 +20,7 @@ import random
 import re
 from typing import Any, Callable, Iterable, Sequence
 
-from ..errors import KqlSchemaError, LabUnsupportedError
+from ..errors import QueryValidationError, LabUnsupportedError
 from ..expr import (
     STAR, Alias, Between, BinaryOp, ColumnRef, Expr, FuncCall, Index, InList, JoinSideRef,
     Literal, MultiAlias, Node, Raw, SortKey, Star, UnaryMinus, infer_name,
@@ -335,7 +335,7 @@ class _Run:
 
     def need(self, f: Frame, name: str) -> None:
         if name not in f.columns:
-            raise KqlSchemaError(f"Column {name!r} not found. Available: {', '.join(f.columns)}")
+            raise QueryValidationError(f"Column {name!r} not found. Available: {', '.join(f.columns)}")
 
     def assign(self, items: list[Node], f: Frame, keep: bool) -> Frame:
         cols: dict[str, Any] = dict(f.columns) if keep else {}
@@ -639,7 +639,7 @@ class _Run:
         for k in op.keys:
             self.need(left, k.left)
             if k.right not in right.columns:
-                raise KqlSchemaError(f"Right side of join has no column {k.right!r}. Available: {', '.join(right.columns)}")
+                raise QueryValidationError(f"Right side of join has no column {k.right!r}. Available: {', '.join(right.columns)}")
         lkey = lambda r: _hashable([r.get(k.left) for k in op.keys])  # noqa: E731
         rkey = lambda r: _hashable([r.get(k.right) for k in op.keys])  # noqa: E731
         is_lookup = op.keyword == "lookup"
@@ -852,7 +852,7 @@ class _Run:
             for r in fr.rows:
                 try:
                     matched = _truthy(self.ev(src.predicate, _Env(r)))
-                except KqlSchemaError:
+                except QueryValidationError:
                     matched = False  # a table without the column simply doesn't match
                 if matched:
                     hits.append((fr, r))
@@ -1092,7 +1092,7 @@ class _Run:
                 return self.bound[-1][node.name]
             if node.name in env.row:
                 return env.row[node.name]
-            raise KqlSchemaError(f"Column {node.name!r} not found. Available: {', '.join(env.row)}")
+            raise QueryValidationError(f"Column {node.name!r} not found. Available: {', '.join(env.row)}")
         if isinstance(node, BinaryOp):
             return self.binary(node, env)
         if isinstance(node, FuncCall):

@@ -16,7 +16,7 @@ from __future__ import annotations
 import datetime as _dt
 from typing import Any, Iterable, Iterator, Sequence
 
-from .errors import KqlValueError
+from .errors import QueryBuildError
 from .literals import ident, is_plain_ident, to_literal
 from .kqltypes import KqlType, infer_type
 
@@ -353,7 +353,7 @@ class Expr(Node):
 
 def _clamp_pct(p: float) -> float:
     if not 0 <= p <= 100:
-        raise KqlValueError(f"Percentile must be between 0 and 100, got {p}")
+        raise QueryBuildError(f"Percentile must be between 0 and 100, got {p}")
     return p
 
 
@@ -364,7 +364,7 @@ def lit(value: Any) -> Expr:
     from .query import Query  # local import: query depends on expr
 
     if isinstance(value, Query) or getattr(value, "__kql_tabular__", False):
-        raise KqlValueError(
+        raise QueryBuildError(
             "A tabular query can't be used as a scalar value here. "
             "Use it inside in_(...) or wrap it with F.toscalar(...)."
         )
@@ -436,7 +436,7 @@ class JoinSideRef(Expr):
 
     def __init__(self, side: str, column: Any):
         if side not in ("left", "right"):
-            raise KqlValueError("side must be 'left' or 'right'")
+            raise QueryBuildError("side must be 'left' or 'right'")
         self.side = side
         self.name = column.name if isinstance(column, ColumnRef) else str(column)
 
@@ -519,7 +519,7 @@ class FuncCall(Expr):
 
     def __init__(self, name: str, args: Sequence[Any] = (), kql_type: KqlType | str | None = None):
         if not is_plain_ident(name):
-            raise KqlValueError(f"Invalid function name: {name!r}")
+            raise QueryBuildError(f"Invalid function name: {name!r}")
         self.name = name
         self.args = [a if isinstance(a, Node) else lit(a) for a in args]
         self.kql_type = KqlType.parse(kql_type) if kql_type else None
@@ -578,7 +578,7 @@ class InList(Expr):
         if len(values) == 1 and isinstance(values[0], (list, tuple, set, frozenset)):
             values = list(values[0])
         if not values:
-            raise KqlValueError(f"{op} needs at least one value")
+            raise QueryBuildError(f"{op} needs at least one value")
         self.values: list[Node] = [_as_list_item(v) for v in values]
 
     def children(self) -> Iterable[Node]:
@@ -644,7 +644,7 @@ class MultiAlias(Expr):
     def __init__(self, names: Sequence[str], expr: Any):
         self.names = [str(n) for n in names]
         if len(self.names) < 2:
-            raise KqlValueError("A multi-assignment needs at least two names")
+            raise QueryBuildError("A multi-assignment needs at least two names")
         self.expr = expr if isinstance(expr, Node) else lit(expr)
 
     def children(self) -> Iterable[Node]:
@@ -662,9 +662,9 @@ class SortKey(Node):
         if order in ("ascending",):
             order = "asc"
         if order not in ("asc", "desc"):
-            raise KqlValueError(f"Sort order must be 'asc' or 'desc', got {order!r}")
+            raise QueryBuildError(f"Sort order must be 'asc' or 'desc', got {order!r}")
         if nulls is not None and nulls not in ("first", "last"):
-            raise KqlValueError(f"nulls must be 'first' or 'last', got {nulls!r}")
+            raise QueryBuildError(f"nulls must be 'first' or 'last', got {nulls!r}")
         self.expr = lit(expr) if not isinstance(expr, Node) else expr
         self.order = order
         self.nulls = nulls

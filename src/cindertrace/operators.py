@@ -10,7 +10,7 @@ import fnmatch
 import re
 from typing import Any, Iterable, Sequence
 
-from .errors import KqlLengthMismatchError, KqlValueError
+from .errors import LengthMismatchError, QueryBuildError
 from .expr import (
     STAR, Alias, BinaryOp, ColumnRef, Expr, FuncCall, JoinSideRef, Node, Raw,
     SortKey, coerce_time, lit,
@@ -82,10 +82,10 @@ def as_operator(value: Any) -> Operator:
     if isinstance(value, str):
         return RawOperator(value)
     if isinstance(value, Expr):
-        raise KqlValueError(
+        raise QueryBuildError(
             "Piped a bare expression. Wrap it in an operator, e.g. | where(...) or | extend(...)."
         )
-    raise KqlValueError(f"Not a KQL operator: {value!r}")
+    raise QueryBuildError(f"Not a KQL operator: {value!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ class Where(Operator):
 
     def __init__(self, conditions: Sequence[Any]):
         if not conditions:
-            raise KqlValueError("where() needs at least one condition")
+            raise QueryBuildError("where() needs at least one condition")
         nodes = [Raw(c) if isinstance(c, str) else lit(c) for c in conditions]
         self.condition: Expr = nodes[0]
         for extra in nodes[1:]:
@@ -122,7 +122,7 @@ class Project(Operator):
 
     def __init__(self, items: list[Node], keyword: str = "project"):
         if not items:
-            raise KqlValueError(f"{keyword} needs at least one column")
+            raise QueryBuildError(f"{keyword} needs at least one column")
         self.items = items
         self.keyword = keyword
 
@@ -143,13 +143,13 @@ class ColumnListOp(Operator):
 
     def __init__(self, keyword: str, columns: Sequence[Any], suffix: str = ""):
         if not columns:
-            raise KqlValueError(f"{keyword} needs at least one column")
+            raise QueryBuildError(f"{keyword} needs at least one column")
         self.keyword = keyword
         self.name = keyword
         self.patterns = [getattr(c, "name", str(c)) for c in columns]
         for p in self.patterns:
             if not re.fullmatch(r"[A-Za-z0-9_*]+", p):
-                raise KqlValueError(f"Invalid column pattern for {keyword}: {p!r}")
+                raise QueryBuildError(f"Invalid column pattern for {keyword}: {p!r}")
         self.suffix = suffix
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
@@ -179,7 +179,7 @@ class ProjectRename(Operator):
 
     def __init__(self, renames: dict[str, Any]):
         if not renames:
-            raise KqlValueError("project_rename needs new_name=old_column pairs")
+            raise QueryBuildError("project_rename needs new_name=old_column pairs")
         self.renames = {pascal(new): getattr(old, "name", str(old)) for new, old in renames.items()}
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
@@ -196,7 +196,7 @@ class Extend(Operator):
 
     def __init__(self, items: list[Node]):
         if not items:
-            raise KqlValueError("extend needs at least one column")
+            raise QueryBuildError("extend needs at least one column")
         self.items = items
 
     def children(self) -> Iterable[Node]:
@@ -216,7 +216,7 @@ class Summarize(Operator):
 
     def __init__(self, aggs: list[Node], by: list[Node]):
         if not aggs and not by:
-            raise KqlValueError("summarize needs an aggregation or a by clause")
+            raise QueryBuildError("summarize needs an aggregation or a by clause")
         self.aggs = aggs
         self.by = by
 
@@ -263,7 +263,7 @@ class Sort(Operator):
 
     def __init__(self, keys: list[SortKey]):
         if not keys:
-            raise KqlValueError("sort needs at least one column")
+            raise QueryBuildError("sort needs at least one column")
         self.keys = keys
 
     def children(self) -> Iterable[Node]:
@@ -276,7 +276,7 @@ class Sort(Operator):
 def _sort_keys(columns: Sequence[Any], order: Any, nulls: str | None) -> list[SortKey]:
     if isinstance(order, (list, tuple)):
         if len(order) != len(columns):
-            raise KqlLengthMismatchError(len(columns), len(order))
+            raise LengthMismatchError(len(columns), len(order))
         orders = list(order)
     else:
         orders = [order] * len(columns)
@@ -319,7 +319,7 @@ def top(n: int, by: Any, order: str = "desc", nulls: str | None = None) -> Top:
 
 def _positive_int(n: Any, what: str) -> int:
     if isinstance(n, bool) or not isinstance(n, int) or n < 0:
-        raise KqlValueError(f"{what} needs a non-negative integer, got {n!r}")
+        raise QueryBuildError(f"{what} needs a non-negative integer, got {n!r}")
     return n
 
 
@@ -446,7 +446,7 @@ class JoinKey:
 
 def _join_keys(on: Any) -> list[JoinKey]:
     if on is None:
-        raise KqlValueError("join needs on=...")
+        raise QueryBuildError("join needs on=...")
     items = on if isinstance(on, list) else [on]
     keys: list[JoinKey] = []
     for item in items:
@@ -455,7 +455,7 @@ def _join_keys(on: Any) -> list[JoinKey]:
         elif isinstance(item, BinaryOp) and item.op == "==" and isinstance(item.left, JoinSideRef):
             l, r = item.left, item.right
             if not isinstance(r, JoinSideRef):
-                raise KqlValueError("join conditions compare left(...) == right(...)")
+                raise QueryBuildError("join conditions compare left(...) == right(...)")
             if l.side == "right":
                 l, r = r, l
             keys.append(JoinKey(l.name, r.name))
@@ -475,7 +475,7 @@ def _name_of(value: Any) -> str:
         return value.name
     if isinstance(value, str) and is_plain_ident(value):
         return value
-    raise KqlValueError(f"Join keys must be columns or column names, got {value!r}")
+    raise QueryBuildError(f"Join keys must be columns or column names, got {value!r}")
 
 
 def _render_tabular(query: Query, pretty: bool, indent: int) -> str:
@@ -498,7 +498,7 @@ class Join(Operator):
         if kind is not None:
             kind = _JOIN_ALIASES.get(kind.lower(), kind.lower())
             if kind not in JOIN_KINDS:
-                raise KqlValueError(f"Unknown join kind {kind!r}. Use one of: {', '.join(JOIN_KINDS)}")
+                raise QueryBuildError(f"Unknown join kind {kind!r}. Use one of: {', '.join(JOIN_KINDS)}")
         self.kind = kind
         self.right = as_query(right)
         self.keys = _join_keys(on)
@@ -515,7 +515,7 @@ class Join(Operator):
             parts.append(f"kind={self.kind}")
         for k, v in self.hint.items():
             if not re.fullmatch(r"[A-Za-z_.]+", k) or not re.fullmatch(r"[A-Za-z0-9_]+", str(v)):
-                raise KqlValueError(f"Invalid join hint {k}={v}")
+                raise QueryBuildError(f"Invalid join hint {k}={v}")
             parts.append(f"hint.{k}={v}")
         parts.append(_render_tabular(self.right, pretty, indent))
         parts.append("on " + ", ".join(k.render() for k in self.keys))
@@ -541,7 +541,7 @@ def join_kind(kind: str, expr: Any = None, on: Any = None) -> Join:
 def lookup(right: Any, on: Any, kind: str | None = None) -> Join:
     """``lookup``: like a leftouter join against a small dimension table, keys not duplicated."""
     if kind not in (None, "leftouter", "inner"):
-        raise KqlValueError("lookup kind must be 'leftouter' or 'inner'")
+        raise QueryBuildError("lookup kind must be 'leftouter' or 'inner'")
     return Join(right, on, kind, keyword="lookup")
 
 
@@ -554,9 +554,9 @@ class Union(Operator, Source):
     def __init__(self, tables: Sequence[Any], kind: str | None = None, withsource: str | None = None,
                  isfuzzy: bool | None = None):
         if not tables:
-            raise KqlValueError("union needs at least one table")
+            raise QueryBuildError("union needs at least one table")
         if kind not in (None, "inner", "outer"):
-            raise KqlValueError("union kind must be 'inner' or 'outer'")
+            raise QueryBuildError("union kind must be 'inner' or 'outer'")
         self.tables = [as_query(t) for t in tables]
         self.kind = kind
         self.withsource = withsource
@@ -617,7 +617,7 @@ def mv_expand(column: Any = None, to_type: KqlType | str | None = None, limit: i
     """One row per element of a dynamic array: ``mv_expand(T.RecipientDetails)``."""
     if named:
         if column is not None or len(named) != 1:
-            raise KqlValueError("mv_expand takes one column (optionally as name=column)")
+            raise QueryBuildError("mv_expand takes one column (optionally as name=column)")
         (name, value), = named.items()
         node: Node = Alias(pascal(name), colref(value))
     else:
@@ -630,7 +630,7 @@ class Parse(Operator):
 
     def __init__(self, source: Node, pattern: Sequence[Any], kind: str | None):
         if kind not in (None, "simple", "regex", "relaxed"):
-            raise KqlValueError("parse kind must be simple, regex or relaxed")
+            raise QueryBuildError("parse kind must be simple, regex or relaxed")
         self.source = source
         self.kind = kind
         self.pattern: list[Any] = []
@@ -643,7 +643,7 @@ class Parse(Operator):
             elif isinstance(item, str):
                 self.pattern.append(item)
             else:
-                raise KqlValueError(f"parse pattern items are strings, '*' or (name, type): {item!r}")
+                raise QueryBuildError(f"parse pattern items are strings, '*' or (name, type): {item!r}")
 
     def children(self) -> Iterable[Node]:
         return (self.source,)
@@ -696,7 +696,7 @@ def make_series(*aggs: Any, on: Any, step: Any, start: Any = None, end: Any = No
     """``make-series``: aggregate into arrays over evenly spaced time steps, for series_* analysis."""
     items = [_normalize_agg(a) for a in aggs] + [Alias(pascal(k), _normalize_agg(v)) for k, v in named.items()]
     if not items:
-        raise KqlValueError("make_series needs an aggregation")
+        raise QueryBuildError("make_series needs an aggregation")
     return MakeSeries(items, colref(on), lit(coerce_time(step)),
                       None if start is None else lit(start), None if end is None else lit(end),
                       _by_list(by), default)
@@ -724,10 +724,10 @@ class Render(Operator):
 
     def __init__(self, visualization: str, props: dict[str, Any]):
         if visualization not in VISUALIZATIONS:
-            raise KqlValueError(f"Unknown visualization {visualization!r}. Use one of: {', '.join(VISUALIZATIONS)}")
+            raise QueryBuildError(f"Unknown visualization {visualization!r}. Use one of: {', '.join(VISUALIZATIONS)}")
         unknown = set(props) - _RENDER_PROPS
         if unknown:
-            raise KqlValueError(f"Unknown render properties: {sorted(unknown)}")
+            raise QueryBuildError(f"Unknown render properties: {sorted(unknown)}")
         self.visualization = visualization
         self.props = props
 
@@ -762,7 +762,7 @@ class As(Operator):
 
     def __init__(self, name: str):
         if not is_plain_ident(name):
-            raise KqlValueError(f"Invalid name for as: {name!r}")
+            raise QueryBuildError(f"Invalid name for as: {name!r}")
         self.alias = name
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
@@ -780,12 +780,12 @@ def as_(name: str) -> As:
 # ---------------------------------------------------------------------------
 def _subpipeline(ops: Any) -> list[Operator]:
     if ops is None:
-        raise KqlValueError("needs on=[operators]")
+        raise QueryBuildError("needs on=[operators]")
     if isinstance(ops, (Operator, str)):
         ops = [ops]
     out = [as_operator(o) for o in ops]
     if not out:
-        raise KqlValueError("the sub-pipeline needs at least one operator")
+        raise QueryBuildError("the sub-pipeline needs at least one operator")
     return out
 
 
@@ -798,7 +798,7 @@ class MvApply(Operator):
 
     def __init__(self, items: list[tuple[Node, KqlType | None]], ops: list[Operator]):
         if not items:
-            raise KqlValueError("mv_apply needs at least one column")
+            raise QueryBuildError("mv_apply needs at least one column")
         self.items = items
         self.ops = ops
 
@@ -826,7 +826,7 @@ class Partition(Operator):
 
     def __init__(self, by: Node, ops: list[Operator], strategy: str | None):
         if strategy not in (None, "native", "shuffle", "legacy"):
-            raise KqlValueError("partition strategy must be native, shuffle or legacy")
+            raise QueryBuildError("partition strategy must be native, shuffle or legacy")
         self.by = by
         self.ops = ops
         self.strategy = strategy
@@ -852,7 +852,7 @@ class NestedLevel:
         if n is not None:
             _positive_int(n, "top-nested")
         if order not in ("asc", "desc"):
-            raise KqlValueError("order must be 'asc' or 'desc'")
+            raise QueryBuildError("order must be 'asc' or 'desc'")
         self.n, self.of, self.by, self.order = n, of, by, order
 
     def render(self) -> str:
@@ -875,7 +875,7 @@ class TopNested(Operator):
 
     def __init__(self, levels: list[NestedLevel]):
         if not levels:
-            raise KqlValueError("top_nested needs at least one level")
+            raise QueryBuildError("top_nested needs at least one level")
         self.levels = levels
 
     def children(self) -> Iterable[Node]:
@@ -917,13 +917,13 @@ class Evaluate(Operator):
 
     def __init__(self, plugin: str, args: Sequence[Any], hints: dict[str, Any] | None = None):
         if not is_plain_ident(plugin):
-            raise KqlValueError(f"Invalid plugin name {plugin!r}")
+            raise QueryBuildError(f"Invalid plugin name {plugin!r}")
         self.plugin = plugin
         self.args = [a if isinstance(a, Node) else lit(a) for a in args]
         self.hints = hints or {}
         for k, v in self.hints.items():
             if not re.fullmatch(r"[A-Za-z_.]+", k) or not re.fullmatch(r"[A-Za-z0-9_]+", str(v)):
-                raise KqlValueError(f"Invalid evaluate hint {k}={v}")
+                raise QueryBuildError(f"Invalid evaluate hint {k}={v}")
 
     def children(self) -> Iterable[Node]:
         return tuple(self.args)
@@ -1020,7 +1020,7 @@ class Find(Operator, Source):
 
     def __init__(self, predicate: Any, tables: Sequence[Any], columns: Sequence[Any] | None):
         if not tables:
-            raise KqlValueError("find needs tables=[...]")
+            raise QueryBuildError("find needs tables=[...]")
         self.tables = [as_query(t) for t in tables]
         self.predicate = Raw(predicate) if isinstance(predicate, str) else lit(predicate)
         self.columns = [colref(c) for c in columns] if columns else []

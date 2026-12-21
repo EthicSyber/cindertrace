@@ -21,7 +21,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from ..errors import KqlValueError
+from ..errors import QueryBuildError
 from ..kqltypes import KqlType
 
 NULLS = ("", "null", "NULL", "None", "N/A", "n/a", "-")
@@ -68,7 +68,7 @@ class CsvMapping:
                  datetime_format: str | None = None, keep_unmapped: bool = False, auto: bool = True,
                  null_values: Sequence[str] = NULLS, errors: str = "raise", timezone: _dt.tzinfo = _dt.timezone.utc):
         if errors not in ("raise", "null"):
-            raise KqlValueError("errors must be 'raise' or 'null'")
+            raise QueryBuildError("errors must be 'raise' or 'null'")
         self.columns: dict[str, Col] = {}
         for header, spec in (columns or {}).items():
             self.columns[header] = spec if isinstance(spec, Col) else Col(str(spec))
@@ -140,7 +140,7 @@ class CsvMapping:
                     if self.errors == "null":
                         row[col.target] = None
                     else:
-                        raise KqlValueError(f"Line {n}, column {header!r}: {e}") from None
+                        raise QueryBuildError(f"Line {n}, column {header!r}: {e}") from None
             for target, value in self.defaults.items():
                 if row.get(target) is None:
                     row[target] = value

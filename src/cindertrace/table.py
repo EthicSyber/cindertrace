@@ -15,7 +15,7 @@ import copy
 import difflib
 from typing import Any, Iterable, Mapping
 
-from .errors import KqlSchemaError
+from .errors import QueryValidationError
 from .expr import ColumnRef
 from .kqltypes import KqlType
 
@@ -141,7 +141,7 @@ class Table(metaclass=TableMeta):
         except KeyError:
             close = difflib.get_close_matches(name, list(cls.columns()), n=3)
             hint = f" Did you mean {', '.join(close)}?" if close else ""
-            raise KqlSchemaError(f"{cls.__tablename__} has no column {name!r}.{hint}") from None
+            raise QueryValidationError(f"{cls.__tablename__} has no column {name!r}.{hint}") from None
 
     @classmethod
     def schema(cls) -> dict[str, KqlType]:

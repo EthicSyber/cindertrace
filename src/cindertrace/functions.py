@@ -13,7 +13,7 @@ from __future__ import annotations
 import datetime as _dt
 from typing import Any
 
-from .errors import KqlUnevenArgumentError, KqlValueError
+from .errors import UnevenArgumentsError, QueryBuildError
 from .expr import STAR, Expr, FuncCall, Literal, Raw, _clamp_pct, lit
 from .literals import parse_timespan, timespan_literal
 from .kqltypes import KqlType
@@ -32,7 +32,7 @@ def datetime(value: str | _dt.datetime | _dt.date) -> Expr:
         try:
             value = parse_datetime(value)
         except (ValueError, IndexError):
-            raise KqlValueError(f"Not an ISO 8601 datetime: {value!r}") from None
+            raise QueryBuildError(f"Not an ISO 8601 datetime: {value!r}") from None
     return Literal(value, KqlType.datetime)
 
 
@@ -99,7 +99,7 @@ def iff(condition: Any, if_true: Any, if_false: Any) -> Expr:
 def case(*pairs_then_else: Any) -> Expr:
     """``case(cond1, val1, cond2, val2, ..., else_value)``."""
     if len(pairs_then_else) < 3 or len(pairs_then_else) % 2 == 0:
-        raise KqlValueError("case() takes condition/value pairs followed by an else value")
+        raise QueryBuildError("case() takes condition/value pairs followed by an else value")
     return FuncCall("case", list(pairs_then_else))
 
 
@@ -166,7 +166,7 @@ def extract(regex: str, group: int, source: Any) -> Expr:
 def bag_pack(*args: Any) -> Expr:
     """``bag_pack("key1", val1, "key2", val2)`` -> a property bag."""
     if len(args) % 2:
-        raise KqlUnevenArgumentError(len(args))
+        raise UnevenArgumentsError(len(args))
     return FuncCall("bag_pack", list(args), kql_type=KqlType.dynamic)
 
 
@@ -333,7 +333,7 @@ def percentile(value: Any, p: float = 95) -> Expr:
 def percentiles(value: Any, *ps: float) -> Expr:
     """``percentiles(x, p1, p2, …)``: several percentiles in one go."""
     if not ps:
-        raise KqlValueError("percentiles() needs at least one percentile")
+        raise QueryBuildError("percentiles() needs at least one percentile")
     return FuncCall("percentiles", [value, *(_clamp_pct(p) for p in ps)])
 
 

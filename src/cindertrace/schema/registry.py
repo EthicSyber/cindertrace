@@ -13,7 +13,7 @@ import pathlib
 import textwrap
 from typing import Any, Iterable, Mapping
 
-from ..errors import KqlSchemaError
+from ..errors import QueryValidationError
 from ..kqltypes import KqlType
 from ..table import Table, TableMeta
 
@@ -32,11 +32,11 @@ class SchemaRegistry:
     def add(self, table: type[Table]) -> type[Table]:
         """Register a Table class (also usable as a class decorator)."""
         if not isinstance(table, TableMeta) and type(table).__name__ == "TableMeta":
-            raise KqlSchemaError(
+            raise QueryValidationError(
                 f"{table!r} comes from a second copy of cindertrace ({type(table).__module__}). "
                 "Import the package as `cindertrace`, not through a folder path like `src.cindertrace`.")
         if not isinstance(table, TableMeta) or not table.__tablename__:
-            raise KqlSchemaError(f"{table!r} is not a concrete Table class")
+            raise QueryValidationError(f"{table!r} is not a concrete Table class")
         self._tables[table.__tablename__] = table
         return table
 
@@ -70,7 +70,7 @@ class SchemaRegistry:
             ctype = row.get("ColumnType") or row.get("DataType") or "string"
             cols.append((row["ColumnName"], KqlType.parse(ctype)))
         if not cols:
-            raise KqlSchemaError(f"getschema for {table_name} returned no columns")
+            raise QueryValidationError(f"getschema for {table_name} returned no columns")
         return self.define(table_name, cols)
 
     def merge(self, other: "SchemaRegistry") -> "SchemaRegistry":
@@ -88,14 +88,14 @@ class SchemaRegistry:
 
             close = difflib.get_close_matches(name, list(self._tables), n=3)
             hint = f" Did you mean {', '.join(close)}?" if close else ""
-            raise KqlSchemaError(f"Unknown table {name!r}.{hint}") from None
+            raise QueryValidationError(f"Unknown table {name!r}.{hint}") from None
 
     def __getattr__(self, name: str) -> type[Table]:
         if name.startswith("_"):
             raise AttributeError(name)
         try:
             return self[name]
-        except KqlSchemaError as e:
+        except QueryValidationError as e:
             raise AttributeError(str(e)) from None
 
     def get(self, name: str) -> type[Table] | None:

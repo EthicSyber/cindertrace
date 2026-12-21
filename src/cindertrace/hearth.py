@@ -27,7 +27,7 @@ import sys
 from typing import Any, Callable, Iterable, Iterator, Mapping, Sequence, TextIO
 
 from .console.terminal import format_cell, render_table
-from .errors import KqlSchemaError, KqlValueError
+from .errors import QueryValidationError, QueryBuildError
 from .kqltypes import KqlType, infer_type
 
 
@@ -222,7 +222,7 @@ def _agg(values: list[Any], how: str | Callable[[list[Any]], Any]) -> Any:
         return present
     if how == "set":
         return Series("", present).unique()
-    raise KqlValueError(f"Unknown aggregation {how!r}: use count, size, sum, mean, median, min, max, "
+    raise QueryBuildError(f"Unknown aggregation {how!r}: use count, size, sum, mean, median, min, max, "
                         "std, nunique, first, last, list, set or a function")
 
 
@@ -249,7 +249,7 @@ class GroupBy:
     def agg(self, **named: tuple[str, str | Callable[[list[Any]], Any]]) -> "Hearth":
         """``agg(total=("Failures", "sum"), users=("AccountName", "nunique"))``."""
         if not named:
-            raise KqlValueError("agg needs name=(column, how) pairs")
+            raise QueryBuildError("agg needs name=(column, how) pairs")
         for _, (column, _how) in named.items():
             self.frame._need(column)
         rows = []
@@ -363,7 +363,7 @@ class Hearth:
 
             close = difflib.get_close_matches(name, self.columns, n=3)
             hint = f" Did you mean {', '.join(close)}?" if close else ""
-            raise KqlSchemaError(f"No column {name!r}.{hint} Columns: {', '.join(self.columns)}")
+            raise QueryValidationError(f"No column {name!r}.{hint} Columns: {', '.join(self.columns)}")
 
     def __getitem__(self, key: Any) -> Any:
         if isinstance(key, str):
@@ -372,7 +372,7 @@ class Hearth:
             return self.select(*key)
         if isinstance(key, list):  # boolean mask
             if len(key) != len(self.rows):
-                raise KqlValueError(f"Mask has {len(key)} values for {len(self.rows)} rows")
+                raise QueryBuildError(f"Mask has {len(key)} values for {len(self.rows)} rows")
             return self._new(r for r, keep in zip(self.rows, key) if keep)
         if isinstance(key, slice):
             return self._new(self.rows[key])
@@ -453,7 +453,7 @@ class Hearth:
                 vals = value.values
             elif isinstance(value, list):
                 if len(value) != len(rows):
-                    raise KqlValueError(f"{name}: {len(value)} values for {len(rows)} rows")
+                    raise QueryBuildError(f"{name}: {len(value)} values for {len(rows)} rows")
                 vals = value
             elif callable(value):
                 vals = [value(r) for r in rows]
@@ -571,7 +571,7 @@ class Hearth:
               right_on: Any = None, how: str = "inner", suffixes: tuple[str, str] = ("", "_right")) -> "Hearth":
         """Join two Hearths: how = inner | left | right | outer."""
         if how not in ("inner", "left", "right", "outer"):
-            raise KqlValueError("how must be inner, left, right or outer")
+            raise QueryBuildError("how must be inner, left, right or outer")
         lk = [on] if isinstance(on, str) else list(on or left_on or [])
         rk = [on] if isinstance(on, str) else list(on or right_on or [])
         if isinstance(left_on, str):
@@ -579,7 +579,7 @@ class Hearth:
         if isinstance(right_on, str):
             rk = [right_on]
         if not lk or len(lk) != len(rk):
-            raise KqlValueError("merge needs on=... or matching left_on/right_on")
+            raise QueryBuildError("merge needs on=... or matching left_on/right_on")
         for c in lk:
             self._need(c)
         for c in rk:

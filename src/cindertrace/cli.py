@@ -7,6 +7,8 @@
     cindertrace run bruteforce --engine defender --timespan 7d --csv out.csv
     cindertrace schema pull DeviceEvents DeviceLogonEvents -o tenant.json
     cindertrace schema gen tenant.json -o tenant_tables.py
+    cindertrace --env-file .env.work run bruteforce --engine defender
+    cindertrace env check .env.work
 """
 from __future__ import annotations
 
@@ -21,6 +23,7 @@ from typing import Any
 
 from . import __version__
 from .console.terminal import Terminal
+from .envfile import SHELLS
 
 
 def _parse_params(pairs: list[str]) -> dict[str, Any]:
@@ -276,12 +279,75 @@ def build_parser() -> argparse.ArgumentParser:
     s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
     s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
     s_csv.add_argument("file", help="the CSV file")
+
+    s_env = sub.add_parser("env", help="load a settings file (.env) into a shell, or check what's set")
+    env_sub = s_env.add_subparsers(dest="env_cmd", required=True)
+    s_export = env_sub.add_parser("export", help="print a settings file as commands for your shell")
+    s_export.add_argument("file", nargs="?", default=None,
+                          help="settings file (default: --env-file, then $CINDERTRACE_ENV_FILE, then .env)")
+    s_export.add_argument("--shell", choices=list(SHELLS), default=_default_shell(),
+                          help="shell to write for (default: pwsh on Windows, sh elsewhere)")
+    s_check = env_sub.add_parser("check", help="list each setting and where it comes from, without values")
+    s_check.add_argument("file", nargs="?", default=None,
+                         help="settings file to compare (default: --env-file, then $CINDERTRACE_ENV_FILE)")
+
+    _add_env_file_arg(p, top=True)
     return p
+
+
+def _add_env_file_arg(parser: argparse.ArgumentParser, top: bool = False) -> None:
+    """--env-file on the command and on every subcommand, so it can go before or after the subcommand."""
+    parser.add_argument("--env-file", metavar="PATH", default=None if top else argparse.SUPPRESS,
+                        help="load settings from this file first; variables already set win "
+                             "(default $CINDERTRACE_ENV_FILE)")
+    for action in parser._actions:
+        if isinstance(action, argparse._SubParsersAction):
+            for child in dict.fromkeys(action.choices.values()):
+                _add_env_file_arg(child)
+
+
+def _default_shell() -> str:
+    return "pwsh" if sys.platform == "win32" else "sh"
+
+
+def _env(args: argparse.Namespace) -> int:
+    import os
+
+    from .envfile import check_settings, read_env_file, shell_exports
+
+    path = args.file or args.env_file or os.environ.get("CINDERTRACE_ENV_FILE")
+    if args.env_cmd == "export":
+        sys.stdout.write(shell_exports(read_env_file(path or ".env"), args.shell))
+        return 0
+    rows = check_settings(path)
+    colors = {"not set": None, "file": "Yellow"}
+    Terminal.write(f"{'SETTING':28}{'COMES FROM':28}WHAT IT IS", bold=True)
+    for row in rows:
+        Terminal.write(f"{row.name:28}", color="Cyan", end="")
+        Terminal.write(f"{row.source:28}", color=colors.get(row.source, "Green"), end="")
+        Terminal.write(row.description, dim=True)
+    set_count = sum(r.source != "not set" for r in rows)
+    Terminal.write(f"{set_count} of {len(rows)} set" + (f", compared with {path}" if path else ""), dim=True)
+    if path and any(r.source == "file" for r in rows):
+        Terminal.write(f"'file' means only {path} has it: load it with --env-file or `cindertrace env export`.",
+                       dim=True)
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     """Run the ``cindertrace`` command with these arguments (default: the real command line). Returns the exit code."""
     args = build_parser().parse_args(argv)
+
+    if args.cmd == "env":
+        return _env(args)
+
+    import os
+
+    env_file = args.env_file or os.environ.get("CINDERTRACE_ENV_FILE")
+    if env_file:
+        from .envfile import load_env
+
+        load_env(env_file)
 
     if args.cmd == "hunts":
         from . import hunts
@@ -397,10 +463,54 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
+def report_error(error: Exception, file: Any = None) -> None:
+    """Print a cindertrace error for a person: the message in red, the hint, then a one-line summary
+    (code and details) to search for. With ``CINDERTRACE_ERROR_LOG`` set, also append it to that file."""
+    from .errors import CinderException
+
+    out = file or sys.stderr
+    message = str(error)
+    hint = ""
+    if isinstance(error, CinderException) and error.hint and message.endswith("\nHint: " + error.hint):
+        message, hint = message[: -len("\nHint: " + error.hint)], error.hint
+    Terminal.write(f"Error: {message}", color="Red", file=out)
+    if hint:
+        Terminal.write(f"Hint:  {hint}", color="Yellow", file=out)
+    if isinstance(error, CinderException):
+        Terminal.write(f"       [{error.summary()}]", dim=True, file=out)
+        log_error(error)
+
+
+def log_error(error: Any, path: str | None = None) -> None:
+    """Append the error to a JSON Lines file (``path``, else ``$CINDERTRACE_ERROR_LOG``; nothing if neither).
+
+    Each line is ``to_dict()`` plus the UTC time and cindertrace version, so past failures can be
+    searched later. It holds the query text but never result rows or secrets."""
+    import datetime as _dt
+    import os
+
+    path = path or os.environ.get("CINDERTRACE_ERROR_LOG")
+    if not path:
+        return
+    record = {"time": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "version": __version__,
+              **error.to_dict()}
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, default=str, ensure_ascii=False) + "\n")
+    except OSError as e:
+        Terminal.write(f"(couldn't write the error log {path!r}: {e.strerror or e})", dim=True, file=sys.stderr)
+
+
 def run() -> int:
-    """Console-script entry point: tolerate `| head` closing the pipe early."""
+    """Console-script entry point: cindertrace errors print as a message and hint (exit code 1), and
+    `| head` closing the pipe early is not an error."""
+    from .errors import CinderException
+
     try:
         return main()
+    except CinderException as e:
+        report_error(e)
+        return 1
     except BrokenPipeError:
         import os
 

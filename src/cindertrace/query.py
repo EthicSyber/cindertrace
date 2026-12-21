@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Iterable, Iterator, Mapping, Sequence
 
-from .errors import KqlValueError
+from .errors import QueryBuildError
 from .expr import Expr, Node, lit
 from .literals import ident, to_literal
 from .kqltypes import KqlType
@@ -90,7 +90,7 @@ class TabularLet(LetRef, Source):
 
 def _make_let(name: str, value: Any, materialize: bool = False) -> LetRef:
     if not isinstance(name, str) or not name:
-        raise KqlValueError("let needs a name")
+        raise QueryBuildError("let needs a name")
     if getattr(value, "__kql_tabular__", False):
         return TabularLet(name, value, materialize)
     return ScalarLet(name, value)
@@ -139,7 +139,7 @@ def let(*args: Any, materialize: bool = False, **kwargs: Any) -> Any:
     mapping: dict[str, Any] = {}
     for arg in args:
         if not isinstance(arg, Mapping):
-            raise KqlValueError("let() takes (name, value), a dict, or keyword arguments")
+            raise QueryBuildError("let() takes (name, value), a dict, or keyword arguments")
         mapping.update(arg)
     mapping.update(kwargs)
     return LetBlock([_make_let(k, v, materialize) for k, v in mapping.items()])
@@ -159,14 +159,14 @@ class Datatable(Source):
             if isinstance(row, Mapping):
                 unknown = set(row) - set(names)
                 if unknown:
-                    raise KqlValueError(f"datatable row has unknown columns: {sorted(unknown)}")
+                    raise QueryBuildError(f"datatable row has unknown columns: {sorted(unknown)}")
                 self.rows.append({n: row.get(n) for n in names})
             else:
                 values = list(row)
                 if len(values) != len(names):
-                    from .errors import KqlLengthMismatchError
+                    from .errors import LengthMismatchError
 
-                    raise KqlLengthMismatchError(len(names), len(values))
+                    raise LengthMismatchError(len(names), len(values))
                 self.rows.append(dict(zip(names, values)))
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
@@ -305,7 +305,7 @@ class Query(Node):
         for item in ordered:
             other = names.get(item.name)
             if other is not None and other is not item:
-                raise KqlValueError(f"Two different lets are named {item.name!r}")
+                raise QueryBuildError(f"Two different lets are named {item.name!r}")
             names[item.name] = item
         return ordered
 
@@ -363,7 +363,7 @@ def as_query(value: Any) -> Query:
         return value
     if isinstance(value, TableMeta):
         if value.__tablename__ is None:
-            raise KqlValueError(f"{value.__name__} is abstract and has no table name")
+            raise QueryBuildError(f"{value.__name__} is abstract and has no table name")
         return Query(TableSource(value.__tablename__, value))
     if isinstance(value, Table):
         cls = type(value)
@@ -375,7 +375,7 @@ def as_query(value: Any) -> Query:
         return Query(to_source())
     if isinstance(value, str):
         return Query(TableSource(value))
-    raise KqlValueError(f"Can't start a query from {type(value).__name__}: {value!r}")
+    raise QueryBuildError(f"Can't start a query from {type(value).__name__}: {value!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -399,13 +399,13 @@ class ExternalData(Source):
             uris = [uris]
         self.uris = [str(u) for u in uris]
         if not self.uris:
-            raise KqlValueError("externaldata needs at least one URI")
+            raise QueryBuildError("externaldata needs at least one URI")
         fmt = props.get("format")
         if fmt is not None and fmt not in _EXTERNAL_FORMATS:
-            raise KqlValueError(f"Unknown externaldata format {fmt!r}")
+            raise QueryBuildError(f"Unknown externaldata format {fmt!r}")
         for key in props:
             if not str(key).isidentifier():
-                raise KqlValueError(f"Invalid externaldata property {key!r}")
+                raise QueryBuildError(f"Invalid externaldata property {key!r}")
         self.props = dict(props)
 
     def render(self, pretty: bool = False, indent: int = 0) -> str:
@@ -439,7 +439,7 @@ class FunctionLet(LetRef, Node):
         from .expr import ColumnRef
 
         if not name.isidentifier():
-            raise KqlValueError(f"Invalid function name {name!r}")
+            raise QueryBuildError(f"Invalid function name {name!r}")
         self.name = name
         self.params = {p: KqlType.parse(t) for p, t in params.items()}
         refs = [ColumnRef(p, t) for p, t in self.params.items()]
@@ -460,9 +460,9 @@ class FunctionLet(LetRef, Node):
 
     def __call__(self, *args: Any) -> Any:
         if len(args) != len(self.params):
-            from .errors import KqlLengthMismatchError
+            from .errors import LengthMismatchError
 
-            raise KqlLengthMismatchError(len(self.params), len(args))
+            raise LengthMismatchError(len(self.params), len(args))
         args = tuple(_coerce_arg(a, t) for a, t in zip(args, self.params.values()))
         if self.tabular:
             return Query(UdfSource(self, args))

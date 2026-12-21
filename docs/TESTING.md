@@ -73,7 +73,7 @@ or credit card.
 3. Load it into the terminal (once per window) and run:
 
 ```bash
-set -a; source .env; set +a
+eval "$(cindertrace env export .env)"
 cindertrace login --engine adx
 pytest tests/integration -m adx -v -rs
 ```

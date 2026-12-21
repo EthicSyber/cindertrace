@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Iterable
 
-from .errors import KqlSchemaError
+from .errors import QueryValidationError
 from .expr import (
     STAR, Alias, BinaryOp, ColumnRef, FuncCall, JoinSideRef, Literal, MultiAlias, Node,
     infer_name,
@@ -65,9 +65,9 @@ class ValidationReport:
         return not self.errors
 
     def raise_for_errors(self) -> "ValidationReport":
-        """Raise KqlSchemaError listing the errors, or return self."""
+        """Raise QueryValidationError listing the errors, or return self."""
         if self.errors:
-            raise KqlSchemaError("\n".join(str(e) for e in self.errors))
+            raise QueryValidationError("\n".join(str(e) for e in self.errors), issues=self.errors)
         return self
 
     def __str__(self) -> str:

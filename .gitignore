@@ -21,6 +21,7 @@ venv/
 /data/
 /baseline*.json
 /iocs.txt
+*.jsonl
 *.csv
 !tests/**/*.csv
 !examples/**/*.csv

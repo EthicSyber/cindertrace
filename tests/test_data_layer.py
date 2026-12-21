@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from cindertrace import (
-    F, Hearth, KqlSchemaError, Table, col, count, join, let, project, summarize, take, where,
+    F, Hearth, QueryValidationError, Table, col, count, join, let, project, summarize, take, where,
 )
 from cindertrace.engine import LabEngine
 from cindertrace.lab import Col, CsvExport, CsvMapping, LabStore, SqliteStore
@@ -130,7 +130,7 @@ def test_map_existing_sql_table(tmp_path):
                                      | project(col("Timestamp"), col("AccountName"), ip=col("Details")["ip"]))
         assert rs.rows == [{"Timestamp": T0, "AccountName": "alice", "Ip": "10.0.0.5"}]
         assert '"host"' in rs.stats["pushdown"][0] and "ok" not in rs.stats["pushdown"][0]  # bool conversion stays in Python
-        with pytest.raises(KqlSchemaError):
+        with pytest.raises(QueryValidationError):
             sq.insert("AuthLog", [{"DeviceName": "x"}])
         sq.unmap_table("AuthLog")
         assert sq.sql("SELECT COUNT(*) AS n FROM auth_log").scalar() == 3  # the user's table is untouched
@@ -158,7 +158,7 @@ def test_views_follow_the_data(stores):
     mem.create_view("Frame", Hearth({"Host": "string"}, [{"Host": "ws-1"}]))
     assert engine.execute(T | where(Host.in_(Table("Frame") | project(Host))) | count()).scalar() == 1
     mem.create_view("Loop", Table("Loop") | take(1))
-    with pytest.raises(KqlSchemaError, match="itself"):
+    with pytest.raises(QueryValidationError, match="itself"):
         engine.execute(Table("Loop") | take(1))
 
 

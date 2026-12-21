@@ -33,7 +33,7 @@ import webbrowser
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from .errors import EngineError
+from .errors import AuthError
 
 AUTHORITY = "https://login.microsoftonline.com"
 DEFAULT_CACHE = pathlib.Path.home() / ".cindertrace" / "tokens.json"
@@ -46,10 +46,6 @@ SCOPE_LOG_ANALYTICS = "https://api.loganalytics.io/.default"
 def kusto_scope(cluster: str) -> str:
     """The token scope for a Kusto cluster: ``<cluster>/.default``."""
     return cluster.rstrip("/") + "/.default"
-
-
-class AuthError(EngineError):
-    """Sign-in failed; the message carries Entra ID's explanation."""
 
 
 @dataclass

@@ -98,15 +98,16 @@ CINDERTRACE_ADX_CLUSTER=https://<name>.<region>.kusto.windows.net
 CINDERTRACE_ADX_DATABASE=<database>
 ```
 
-Load it into the current terminal, once per window:
+Load it for one command with `--env-file .env`, or into the current terminal, once per window:
 
 ```bash
-set -a; source .env; set +a
+eval "$(cindertrace env export .env)"                                    # bash, zsh
+cindertrace env export .env --shell pwsh | Out-String | Invoke-Expression  # PowerShell
 ```
 
-`set -a` makes every variable set afterwards visible to programs you start, `source .env` reads the
-file, and `set +a` turns that off again. Check with `echo $CINDERTRACE_ADX_DATABASE`. The full list
-of variables is in [CLI.md](CLI.md#environment-variables).
+A variable already set in the terminal wins over the file, and a file holding a secret is refused.
+`cindertrace env check .env` shows where each setting comes from, without values. The full list of
+variables is in [CLI.md](CLI.md#environment-variables); `load_env(".env")` does the same from Python.
 
 ## 3. How a hunt is built
 
@@ -286,6 +287,44 @@ The cloud engines use REST with the standard library, retry when the service ask
 (HTTP 429), and refuse anything starting with `.` (a control command). Results always come back as a
 `ResultSet`.
 
+### When something fails
+
+Everything cindertrace raises is a `CinderException`, with the same fields on every error: `message`,
+`hint` (what to try next), `code` (a short name to match on), `query` (the KQL, when there is one),
+`details` and `to_dict()` for logs. Catch the base class, or one branch:
+
+```python
+from cindertrace import CinderException, QueryRejectedError, LimitExceededError
+
+try:
+    rs = engine.execute(q, timespan="7d")
+except QueryRejectedError as e:      # a syntax or semantic error; str(e) marks the spot with ^
+    print(e)
+except LimitExceededError as e:      # e.limit: result_size, memory, timeout, quota, ...
+    print(e.limit, e.hint)
+```
+
+| Error | When |
+|---|---|
+| `QueryBuildError` | a value or argument doesn't fit while building the query |
+| `QueryValidationError` | the validator found errors, so nothing was sent; `issues` lists them by step |
+| `LabUnsupportedError` | the lab doesn't run this piece yet; a real engine may |
+| `AuthError` | sign-in failed |
+| `PermissionDeniedError` | signed in, but not allowed (HTTP 401 or 403) |
+| `QueryRejectedError` | the engine couldn't parse or resolve the query; `line` and `position` say where |
+| `ThrottledError` | still HTTP 429 after every retry; `retry_after` in seconds |
+| `LimitExceededError` | a result-size, memory, time or quota limit |
+| `ControlCommandRefusedError` | the text starts with `.`; cindertrace only sends read queries |
+| `EngineUnavailableError` | network failure, timeout or a 5xx from the service |
+| `EnvFileError`, `SecretInEnvFileError` | a settings file can't be read, or holds a secret |
+
+All engine errors are also `EngineError`. The command line prints an error as `Error:` and `Hint:`
+lines, then a dim summary line to search for (`[query_rejected engine=loganalytics status=400
+server_code=SYN0002 line=2 position=3]`, also `e.summary()`), and exits with 1. Set
+`CINDERTRACE_ERROR_LOG=errors.jsonl` to keep every error as a JSON line (time, version, `to_dict()`)
+for later; it holds query text but never result rows or secrets, and git ignores `*.jsonl`. The 0.1 names (`KqlError`, `KqlValueError`, `KqlSchemaError`,
+`KqlLengthMismatchError`, `KqlUnevenArgumentError`) still work with a deprecation warning until 0.3.
+
 ## 7. Results and Hearth
 
 A `ResultSet` holds the rows as dicts with Python values: datetimes, timedeltas, numbers, and lists
@@ -318,7 +357,7 @@ h.groupby("RemoteIP").agg(failures=("AccountName", "count"), accounts=("AccountN
 
 cindertrace operators also pipe straight into a Hearth (`h | where(...) | summarize(...)`) and run
 with the lab's Kusto rules. A good split: filter with KQL where the data is, then explore what came
-back with Hearth. The full method list is in [API.md](API.md#10-hearth-analysis-in-python).
+back with Hearth. The full method list is in [API.md](API.md#11-hearth-analysis-in-python).
 
 ## 8. The lab
 
@@ -461,7 +500,7 @@ hunts:
 ### Run it on real Kusto
 
 ```bash
-set -a; source .env; set +a
+eval "$(cindertrace env export .env)"
 cindertrace adx upload --scenario phishing --scenario bruteforce
 cindertrace run my_hunts.py:name --engine adx
 ```
@@ -528,7 +567,11 @@ python -m pyflakes src tests examples scripts && pytest && python scripts/make_r
 - **No dependencies.** The package uses only the standard library; `pyproject.toml` lists none.
   Development tools (pytest, pyflakes, build) are in the `dev` extra.
 - **Secrets stay out of the repository.** Tenant, client and cluster settings go in environment
-  variables or a git-ignored `.env`; client secrets only ever in the environment.
+  variables or a git-ignored `.env`; client secrets only ever in the environment (`load_env` refuses
+  a file that holds one).
+- **Errors explain themselves.** Every error is a `CinderException` with a `code` and a `hint`. A new
+  failure gets its own subclass in `errors.py` rather than a bare `EngineError`, and never carries
+  result rows or secrets.
 - **Data stays out of the repository.** Lab folders (`lab*/`, `mylab/`, `snapshots/`, `data/`),
   `*.db`, `*.csv` (except test fixtures), and `play*.py` scratch scripts are ignored by git.
 - **Read-only by default.** Engines refuse control commands. Writing happens only in `KustoLoader`,

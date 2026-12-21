@@ -92,7 +92,7 @@ hunts/
 
 > [!IMPORTANT]
 > **Make sure `.env` files sit in the folder you run commands from**, not inside `src/` or a
-> sub-folder. The loaders below read the file by name from the current folder.
+> sub-folder. `--env-file` and `cindertrace env` read the path you give them, relative to the current folder.
 
 > [!WARNING]
 > **Make sure settings files never reach git.** The repository's `.gitignore` already ignores `.env`
@@ -107,36 +107,50 @@ hunts/
 
 ## 3. Loading settings into a terminal
 
-Settings have to be loaded into each terminal window before you run cindertrace there.
+cindertrace reads its settings from the environment. There are two ways to get a settings file there,
+and both work the same on macOS, Linux and Windows.
 
-**bash or zsh (macOS, Linux):**
+**Per command:** add `--env-file` (before or after the command name). Nothing else changes in the
+terminal:
 
 ```bash
-set -a; source .env; set +a
-echo $CINDERTRACE_ADX_DATABASE      # check it worked
+cindertrace --env-file .env run bruteforce --engine adx
 ```
 
-`set -a` marks every variable defined after it for export to programs you start, `source .env` runs
-the file's `NAME=value` lines in the current shell, and `set +a` switches the marking off again.
+Set `CINDERTRACE_ENV_FILE` to a file's path and every command loads it without the option.
 
-> [!TIP]
-> If zsh prints `command not found: #` while loading a `.env` that has comments, turn on comments in
-> interactive zsh with `setopt interactivecomments` (add it to `~/.zshrc` to keep it), or keep
-> comments on their own lines.
+**Once per terminal window:** `cindertrace env export` prints the file as commands for your shell, and
+your shell runs them.
 
-**PowerShell (Windows):** PowerShell can't `source` a `.env` file. Paste this once per window (change
-`.env.work` to the file you want):
+bash or zsh (macOS, Linux):
+
+```bash
+eval "$(cindertrace env export .env)"
+echo $CINDERTRACE_ADX_DATABASE
+```
+
+PowerShell (Windows):
 
 ```powershell
-Get-Content .env.work | ForEach-Object {
-    if ($_ -match '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*(#.*)?$') {
-        Set-Item -Path "env:$($Matches[1])" -Value $Matches[2]
-    }
-}
-$env:CINDERTRACE_CLIENT_ID          # check it worked
+cindertrace env export .env.work --shell pwsh | Out-String | Invoke-Expression
+$env:CINDERTRACE_CLIENT_ID
 ```
 
-Or set the variables directly for this window:
+Check what's set, and where each value comes from, without printing any values:
+
+```bash
+cindertrace env check .env.work
+```
+
+The file is one `NAME=value` per line. Lines starting with `#` are comments, `export NAME=value` is
+fine, and quotes are optional. A variable already set in the terminal wins over the file, so a quick
+`export` or `$env:NAME = ...` still takes effect. A file holding a secret (a name ending in `SECRET`,
+`PASSWORD` or `_TOKEN`) is refused with the file and line number, never the value.
+
+> [!TIP]
+> On a cindertrace older than 0.2, use `set -a; source .env; set +a` in bash or zsh instead.
+
+In PowerShell you can also set them directly for this window:
 
 ```powershell
 $env:CINDERTRACE_TENANT_ID = "<directory id>"
@@ -461,7 +475,7 @@ Try it on fake data first: swap `DefenderEngine()` for `LabEngine(store)` as in
 | email or `DeviceTvm*` tables are missing, or "tables not available to you" | the hunting role doesn't include them | [Path B, step 7](#5-path-b-your-defender-tenant): add the optional permission |
 | a 403 from Graph after signing in | your account can't run advanced hunting, or the permission is Application instead of Delegated | [Path B, steps 4 and 7](#5-path-b-your-defender-tenant) |
 | `Entity ID '...' of kind 'Database' was not found` | wrong database name | copy the name from the Data Explorer tree into `CINDERTRACE_ADX_DATABASE` |
-| a setting is "required" though you wrote it in `.env` | the file isn't loaded in this window | [section 3](#3-loading-settings-into-a-terminal); check with `echo` |
+| a setting is "required" though you wrote it in `.env` | the file isn't loaded in this window | [section 3](#3-loading-settings-into-a-terminal); check with `cindertrace env check .env` |
 | a value set with `setx` is missing | open windows don't see `setx` changes | close VS Code completely and reopen it |
 | `Activate.ps1 cannot be loaded` | PowerShell script policy | [section 1](#1-install), the tip about `Set-ExecutionPolicy` |
 | `SyntaxError: positional argument follows keyword argument` | argument order, or an unclosed `(` | [section 7](#7-writing-your-own-scripts) |

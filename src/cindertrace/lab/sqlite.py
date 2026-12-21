@@ -25,7 +25,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping
 
-from ..errors import KqlSchemaError, KqlValueError
+from ..errors import QueryValidationError, QueryBuildError
 from ..expr import (
     Alias, Between, BinaryOp, ColumnRef, FuncCall, InList, Literal, Node,
 )
@@ -223,7 +223,7 @@ class SqliteStore(LabStore):
     def _append(self, name: str, rows: Rows) -> None:
         sql_table, managed, cols = self._meta[name]
         if not managed:
-            raise KqlSchemaError(f"{name} is mapped from an existing SQL table; insert into it with SQL")
+            raise QueryValidationError(f"{name} is mapped from an existing SQL table; insert into it with SQL")
         if not rows:
             return
         marks = ", ".join("?" for _ in cols)
@@ -270,7 +270,7 @@ class SqliteStore(LabStore):
         """
         info = self.conn.execute(f"PRAGMA table_info({_q(sql_table)})").fetchall()
         if not info:
-            raise KqlSchemaError(f"SQLite has no table or view {sql_table!r}")
+            raise QueryValidationError(f"SQLite has no table or view {sql_table!r}")
         sql_cols = {row[1]: (row[2] or "").upper() for row in info}
         target = name or sql_table
         known = self._registry_schema(target) or {}
@@ -289,9 +289,9 @@ class SqliteStore(LabStore):
             else:
                 sql_col, ktype, conv_name = spec, None, conversions.get(kql_name)
             if sql_col not in sql_cols:
-                raise KqlSchemaError(f"{sql_table} has no column {sql_col!r}. Columns: {', '.join(sql_cols)}")
+                raise QueryValidationError(f"{sql_table} has no column {sql_col!r}. Columns: {', '.join(sql_cols)}")
             if conv_name not in CONVERSIONS:
-                raise KqlValueError(f"Unknown conversion {conv_name!r}; use one of {CONVERSIONS[1:]}")
+                raise QueryBuildError(f"Unknown conversion {conv_name!r}; use one of {CONVERSIONS[1:]}")
             ktype = ktype or types.get(kql_name) or known.get(kql_name) or _from_sql_decl(sql_cols[sql_col])
             cols.append(SqlColumn(kql_name, ktype, sql_col, conv_name or ("iso" if ktype is KqlType.datetime else None)))
         self._views.pop(target, None)

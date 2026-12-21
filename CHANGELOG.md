@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Errors: every exception is now a `CinderException`, with `message`, `hint`, `code`, `query`,
+  `details` and `to_dict()`. New engine errors replace the plain `EngineError` messages:
+  `PermissionDeniedError` (401/403), `QueryRejectedError` (with `line`, `position` and a `^` under
+  the spot when the engine reports it), `ThrottledError` (`retry_after`), `LimitExceededError`
+  (`limit`: result size, memory, timeout, quota), `ControlCommandRefusedError` and
+  `EngineUnavailableError` (network failures and 5xx, which used to surface as raw `URLError`).
+  All of them are still `EngineError`. `QueryValidationError` carries the validator's `issues`.
+- Renamed: `KqlError` is `CinderException`, `KqlValueError` is `QueryBuildError`, `KqlSchemaError`
+  is `QueryValidationError`, `KqlLengthMismatchError` is `LengthMismatchError` and
+  `KqlUnevenArgumentError` is `UnevenArgumentsError`. The old names still import, with a
+  `DeprecationWarning`, and are removed in 0.3. `AuthError` moved to `cindertrace.errors` (it still
+  imports from `cindertrace.auth`).
+- Engine error messages read nested error bodies from Graph, Log Analytics and Data Explorer and
+  keep the most specific reason (for example Kusto's `@message`), not just the outer "Bad request".
+- The command line prints cindertrace errors as `Error:` and `Hint:` lines and a one-line summary
+  (`e.summary()`: code, engine, status, server code, position) with exit code 1, instead of a
+  traceback. `CINDERTRACE_ERROR_LOG=path` appends each error to a JSON Lines file to search later.
+- Settings files: `load_env()` and `--env-file PATH` (on every command, or `CINDERTRACE_ENV_FILE`)
+  read `.env` files the same way on macOS, Linux and Windows. `cindertrace env export` prints a file
+  for bash, zsh, PowerShell or cmd, with every value quoted. `cindertrace env check` shows where each
+  setting comes from without printing values. Variables already set win over the file, and a file
+  holding a secret is refused. SETUP, REFERENCE and TESTING use these instead of `set -a` and the
+  PowerShell loop.
+
 ## 0.1.1: fixes from the first live tenant
 
 From the first full run against a live Defender tenant:
