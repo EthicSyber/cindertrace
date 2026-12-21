@@ -43,6 +43,8 @@ parameters it needs if you leave one out.
 | [`adx tables`](#cindertrace-adx-tables) | list the tables cindertrace uploaded |
 | [`adx drop`](#cindertrace-adx-drop) | drop every table cindertrace uploaded (nothing else) |
 | [`collect windows`](#cindertrace-collect-windows) | read this computer's Windows event logs into WindowsEvent |
+| [`collect linux`](#cindertrace-collect-linux) | read this Linux computer's journal or syslog files and running processes |
+| [`collect macos`](#cindertrace-collect-macos) | read this Mac's unified log and running processes |
 | [`csv`](#cindertrace-csv) | preview how a CSV maps onto a table |
 | [`env export`](#cindertrace-env-export) | print a settings file as commands for your shell |
 | [`env check`](#cindertrace-env-check) | list each setting and where it comes from, without values |
@@ -436,6 +438,90 @@ cindertrace collect windows --channel Security --event-id 4624 --event-id 4625 -
 cindertrace collect windows --channel Microsoft-Windows-Sysmon/Operational --since 2h --dry-run
 cindertrace collect windows --from-file events.jsonl --sqlite collected.db
 cindertrace lab examples/windows_hunts.py:failed_logons --sqlite collected.db
+```
+
+### `cindertrace collect linux`
+
+Read this Linux computer's journal or syslog files and running processes.
+
+Reads this Linux computer's logs into the `Syslog` table and its running processes into
+`DeviceProcessEvents`, in a local lab store (`collected.db` unless you name one). Logs come from
+the journal, or from syslog text files when there is no `journalctl`. Nothing is installed and
+nothing on the computer changes: it runs the read-only shell script that ships with cindertrace
+with `/bin/sh`, without a shell command line, with a fixed PATH and a time limit. Rows already
+stored are skipped. A source that can't be read is reported after the others are stored.
+[COLLECT.md](COLLECT.md) explains the script and its output.
+
+```
+cindertrace collect linux [-h] [--logs {auto,journal,files,none}] [--log-file PATH] [--unit NAME] [--identifier NAME] [--priority LEVEL] [--no-processes] [--since SINCE] [--max-entries MAX_ENTRIES] [--timeout TIMEOUT] [--sqlite FILE | --save DIR] [--from-file FILE] [--dry-run] [--env-file PATH]
+```
+
+| Option | Meaning |
+|---|---|
+| `--logs {auto,journal,files,none}` | which logs: auto (the journal, or syslog text files when there is no journalctl), journal, files or none (default auto) |
+| `--log-file PATH` | a syslog text file to read, as an absolute path (repeat for more, up to 16; default: whichever of /var/log/syslog, messages, auth.log and secure exist) (repeatable) |
+| `--unit NAME` | journal: only this systemd unit, such as ssh.service (repeat for more, up to 16) (repeatable) |
+| `--identifier NAME` | journal: only this syslog identifier, such as sshd or sudo (repeat, up to 16) (repeatable) |
+| `--priority LEVEL` | journal: this level and more severe: 0-7 or emerg, alert, crit, err, warning, notice, info, debug |
+| `--no-processes` | read only the logs |
+| `--since SINCE` | how far back to read logs: 30m, 12h, 7d, 1d12h, or an ISO 8601 time (default 1d) |
+| `--max-entries MAX_ENTRIES` | the most log entries per source, newest first (default 5000, at most 100000) |
+| `--timeout TIMEOUT` | stop the collector after this many seconds; nothing is stored then (default 300) |
+| `--sqlite FILE` | the SQLite lab database to add the rows to (default collected.db) |
+| `--save DIR` | a lab folder to add the rows to instead |
+| `--from-file FILE` | store a file the collector script wrote, instead of running it |
+| `--dry-run` | check the arguments and print the command that would run; read nothing |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
+
+Examples:
+
+```bash
+cindertrace collect linux --since 1d
+cindertrace collect linux --since 12h --identifier sshd --identifier sudo --priority warning
+sudo cindertrace collect linux --logs files --log-file /var/log/auth.log --no-processes
+cindertrace collect linux --since 2h --dry-run
+cindertrace collect linux --from-file host.jsonl --sqlite collected.db
+cindertrace lab examples/unix_hunts.py:ssh_failed_logons --sqlite collected.db
+```
+
+### `cindertrace collect macos`
+
+Read this Mac's unified log and running processes.
+
+Reads this Mac's unified log into the `Syslog` table and its running processes into
+`DeviceProcessEvents`, like `collect linux`. The unified log is large, so the default window
+is one hour and Info and Debug entries are left out unless you ask for them; `--subsystem`
+and `--process` narrow it further.
+
+```
+cindertrace collect macos [-h] [--no-logs] [--subsystem NAME] [--process NAME] [--info] [--debug] [--no-processes] [--since SINCE] [--max-entries MAX_ENTRIES] [--timeout TIMEOUT] [--sqlite FILE | --save DIR] [--from-file FILE] [--dry-run] [--env-file PATH]
+```
+
+| Option | Meaning |
+|---|---|
+| `--no-logs` | read only the running processes |
+| `--subsystem NAME` | only this subsystem, such as com.apple.xpc.launchd (repeat for more, up to 16) (repeatable) |
+| `--process NAME` | only entries from this process, such as sshd (repeat for more, up to 16) (repeatable) |
+| `--info` | include Info entries (left out by default) |
+| `--debug` | include Debug entries (left out by default) |
+| `--no-processes` | read only the logs |
+| `--since SINCE` | how far back to read logs: 30m, 12h, 7d, 1d12h, or an ISO 8601 time (default 1h) |
+| `--max-entries MAX_ENTRIES` | the most log entries per source, newest first (default 5000, at most 100000) |
+| `--timeout TIMEOUT` | stop the collector after this many seconds; nothing is stored then (default 300) |
+| `--sqlite FILE` | the SQLite lab database to add the rows to (default collected.db) |
+| `--save DIR` | a lab folder to add the rows to instead |
+| `--from-file FILE` | store a file the collector script wrote, instead of running it |
+| `--dry-run` | check the arguments and print the command that would run; read nothing |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
+
+Examples:
+
+```bash
+cindertrace collect macos --since 1h
+cindertrace collect macos --since 6h --subsystem com.apple.TCC --subsystem com.apple.xpc.launchd
+cindertrace collect macos --since 30m --process sshd --process sudo --info
+cindertrace collect macos --no-logs
+cindertrace lab examples/unix_hunts.py:running_from_temp --sqlite collected.db
 ```
 
 ### `cindertrace csv`

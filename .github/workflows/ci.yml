@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e '.[dev]' twine
+      # more shells and awks, so the Linux/macOS collector script is tested under each of them
+      - run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends busybox zsh gawk original-awk
       - run: python -m pyflakes src tests examples scripts
       - run: python -m pytest examples/my_hunts.py tests
       - run: python scripts/make_reference.py --check
@@ -36,3 +38,29 @@ jobs:
       - run: python -m pytest tests/test_collect_windows.py -v -rs
         env:
           CINDERTRACE_WINDOWS_LIVE: "1"
+
+  # The Linux and macOS collector against the real computer: the journal and processes on Ubuntu, the
+  # unified log and processes on macOS. The jobs above already test the script with stand-in commands.
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e '.[dev]'
+      - run: python -m pytest tests/test_collect_unix.py -v -rs
+        env:
+          CINDERTRACE_LINUX_LIVE: "1"
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e '.[dev]'
+      - run: python -m pytest tests/test_collect_unix.py -v -rs
+        env:
+          CINDERTRACE_MACOS_LIVE: "1"

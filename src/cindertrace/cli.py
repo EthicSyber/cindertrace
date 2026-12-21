@@ -10,6 +10,8 @@
     cindertrace --env-file .env.work run bruteforce --engine defender
     cindertrace env check .env.work
     cindertrace collect windows --channel Security --channel System --since 1d --sqlite collected.db
+    cindertrace collect linux --since 12h --identifier sshd --identifier sudo
+    cindertrace collect macos --since 1h --subsystem com.apple.xpc.launchd
 """
 from __future__ import annotations
 
@@ -203,12 +205,23 @@ def _collect(args: argparse.Namespace) -> int:
                        dim=True, file=sys.stderr)
         result = cw.run_collector(command, args.timeout)
 
-    if args.save:
-        import pathlib as _pl
+    _store_collected(args, lambda store: cw.store_events(store, result))
+    target = args.save or args.sqlite or "collected.db"
+    for line in result.summary().splitlines():
+        Terminal.write(line)
+    Terminal.write(f"Stored in {target} (table WindowsEvent). Query it with, for example:\n"
+                   f"  cindertrace lab examples/windows_hunts.py:failed_logons {'--load' if args.save else '--sqlite'} {target}",
+                   color="Green")
+    cw.raise_for_channels(result)
+    return 0
 
+
+def _store_collected(args: argparse.Namespace, store_rows: Any) -> None:
+    """Open the store named by --save or --sqlite (default collected.db), call ``store_rows(store)``, save."""
+    if args.save:
         from .lab import LabStore
 
-        folder = _pl.Path(args.save)
+        folder = pathlib.Path(args.save)
         store = LabStore.load(folder) if (folder / "manifest.json").exists() else LabStore()
         target = str(folder)
     else:
@@ -221,18 +234,76 @@ def _collect(args: argparse.Namespace) -> int:
             Terminal.write(f"Note: {target} has a fixed clock ({store.now:%Y-%m-%d %H:%M} UTC) from fake lab data, "
                            "so ago() won't match these events. A separate file is clearer.",
                            color="Yellow", file=sys.stderr)
-        cw.store_events(store, result)
+        store_rows(store)
         if args.save:
             store.save(target)
     finally:
         if hasattr(store, "close"):
             store.close()
+
+
+_PRIORITIES = ("emerg", "alert", "crit", "err", "warning", "notice", "info", "debug")
+
+
+def _priority(text: str) -> int:
+    """--priority: a number 0-7 or a syslog level name."""
+    value = text.strip().lower()
+    if value in _PRIORITIES:
+        return _PRIORITIES.index(value)
+    if value.isdigit() and 0 <= int(value) <= 7:
+        return int(value)
+    raise argparse.ArgumentTypeError(f"use 0-7 or one of {', '.join(_PRIORITIES)}; got {text!r}")
+
+
+def _collect_unix(args: argparse.Namespace) -> int:
+    """`collect linux` / `collect macos`: check the request, run the collector (or read --from-file), store."""
+    from .collect import unix as cu
+
+    system = args.collect_cmd
+    linux = system == "linux"
+    filters = ([args.log_file, args.unit, args.identifier, args.priority is not None, args.logs != "auto"] if linux
+               else [args.subsystem, args.process, args.info, args.debug, args.no_logs])
+    if args.from_file:
+        if any(filters) or args.no_processes or args.dry_run or args.since is not None:
+            raise SystemExit("--from-file stores a file as it is; leave out the source, filter, --since and "
+                             "--dry-run options")
+        result = cu.read_output_file(args.from_file, expect=system)
+    else:
+        if linux:
+            sources = ((cu.LINUX_LOGS[args.logs],) if args.logs != "none" else ())
+        else:
+            sources = () if args.no_logs else ("logs",)
+        sources += () if args.no_processes else ("processes",)
+        since = args.since or cu.DEFAULT_SINCE[system]
+        start = cu.window_start(since, system)
+        if linux:
+            request = cu.UnixCollectRequest(system, sources, start, args.max_entries, tuple(args.unit),
+                                            tuple(args.identifier), args.priority, tuple(args.log_file))
+        else:
+            request = cu.UnixCollectRequest(system, sources, start, args.max_entries,
+                                            subsystems=tuple(args.subsystem), process_names=tuple(args.process),
+                                            include_info=args.info, include_debug=args.debug)
+        if args.dry_run:
+            Terminal.write("Would run (no shell command line; each item is one argument):", dim=True)
+            for part in cu.build_command(request):
+                Terminal.write(f"  {part}")
+            Terminal.write(f"Reading log entries since {request.start_text} (UTC), at most {request.max_entries} "
+                           "per source. Nothing was run.", dim=True)
+            return 0
+        command = cu.build_command(request, cu.find_shell(system))
+        Terminal.write(f"Reading {' and '.join(sources)} since {request.start_text} (UTC)...", dim=True,
+                       file=sys.stderr)
+        result = cu.run_collector(command, args.timeout, expect=system)
+
+    _store_collected(args, lambda store: cu.store_rows(store, result))
+    target = args.save or args.sqlite or "collected.db"
     for line in result.summary().splitlines():
         Terminal.write(line)
-    Terminal.write(f"Stored in {target} (table WindowsEvent). Query it with, for example:\n"
-                   f"  cindertrace lab examples/windows_hunts.py:failed_logons {'--load' if args.save else '--sqlite'} {target}",
+    flag = "--load" if args.save else "--sqlite"
+    Terminal.write(f"Stored in {target} (tables Syslog and DeviceProcessEvents). Query it with, for example:\n"
+                   f"  cindertrace lab examples/unix_hunts.py:{'sudo_use' if linux else 'running_from_temp'} {flag} {target}",
                    color="Green")
-    cw.raise_for_channels(result)
+    cu.raise_for_sources(result)
     return 0
 
 
@@ -361,6 +432,49 @@ def build_parser() -> argparse.ArgumentParser:
     s_win.add_argument("--dry-run", action="store_true",
                        help="check the arguments and print the command that would run; read nothing")
 
+    for system, about in (("linux", "read this Linux computer's journal or syslog files and running processes"),
+                          ("macos", "read this Mac's unified log and running processes")):
+        sp = collect_sub.add_parser(system, help=about)
+        default_since = "1d" if system == "linux" else "1h"
+        if system == "linux":
+            sp.add_argument("--logs", choices=["auto", "journal", "files", "none"], default="auto",
+                            help="which logs: auto (the journal, or syslog text files when there is no journalctl), "
+                                 "journal, files or none (default auto)")
+            sp.add_argument("--log-file", action="append", default=[], metavar="PATH",
+                            help="a syslog text file to read, as an absolute path (repeat for more, up to 16; "
+                                 "default: whichever of /var/log/syslog, messages, auth.log and secure exist)")
+            sp.add_argument("--unit", action="append", default=[], metavar="NAME",
+                            help="journal: only this systemd unit, such as ssh.service (repeat for more, up to 16)")
+            sp.add_argument("--identifier", action="append", default=[], metavar="NAME",
+                            help="journal: only this syslog identifier, such as sshd or sudo (repeat, up to 16)")
+            sp.add_argument("--priority", type=_priority, default=None, metavar="LEVEL",
+                            help="journal: this level and more severe: 0-7 or emerg, alert, crit, err, warning, "
+                                 "notice, info, debug")
+        else:
+            sp.add_argument("--no-logs", action="store_true", help="read only the running processes")
+            sp.add_argument("--subsystem", action="append", default=[], metavar="NAME",
+                            help="only this subsystem, such as com.apple.xpc.launchd (repeat for more, up to 16)")
+            sp.add_argument("--process", action="append", default=[], metavar="NAME",
+                            help="only entries from this process, such as sshd (repeat for more, up to 16)")
+            sp.add_argument("--info", action="store_true", help="include Info entries (left out by default)")
+            sp.add_argument("--debug", action="store_true", help="include Debug entries (left out by default)")
+        sp.add_argument("--no-processes", action="store_true", help="read only the logs")
+        sp.add_argument("--since", default=None,
+                        help=f"how far back to read logs: 30m, 12h, 7d, 1d12h, or an ISO 8601 time "
+                             f"(default {default_since})")
+        sp.add_argument("--max-entries", type=int, default=5000,
+                        help="the most log entries per source, newest first (default 5000, at most 100000)")
+        sp.add_argument("--timeout", type=float, default=300,
+                        help="stop the collector after this many seconds; nothing is stored then (default 300)")
+        where = sp.add_mutually_exclusive_group()
+        where.add_argument("--sqlite", default=None, metavar="FILE",
+                           help="the SQLite lab database to add the rows to (default collected.db)")
+        where.add_argument("--save", metavar="DIR", help="a lab folder to add the rows to instead")
+        sp.add_argument("--from-file", metavar="FILE",
+                        help="store a file the collector script wrote, instead of running it")
+        sp.add_argument("--dry-run", action="store_true",
+                        help="check the arguments and print the command that would run; read nothing")
+
     s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
     s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
     s_csv.add_argument("file", help="the CSV file")
@@ -480,7 +594,7 @@ def main(argv: list[str] | None = None) -> int:
         return _adx(args)
 
     if args.cmd == "collect":
-        return _collect(args)
+        return _collect(args) if args.collect_cmd == "windows" else _collect_unix(args)
 
     if args.cmd == "csv":
         from .lab.csvmap import CsvMapping

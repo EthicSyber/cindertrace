@@ -180,7 +180,7 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 | **Hearth** | Every result is one: filter, group, pivot, merge, save | [Cookbook: Hearth](docs/COOKBOOK.md#hearth) |
 | **Sign-in** | Microsoft Entra ID with the standard library; browser, device code or secret | [Reference: Azure](docs/REFERENCE.md#9-azure-sign-in-clusters-and-tenants) |
 | **Hunt library** | Fifteen ready hunts for email, endpoint and identity | [below](#hunt-library) |
-| **Collection** | Reads a Windows computer's event logs on demand into the lab, as `WindowsEvent`; read-only, nothing installed | [COLLECT.md](docs/COLLECT.md) |
+| **Collection** | Reads a computer's logs on demand into the lab: Windows event logs as `WindowsEvent`, Linux and macOS logs as `Syslog` and running processes as `DeviceProcessEvents`; read-only, nothing installed | [COLLECT.md](docs/COLLECT.md) |
 | **CLI** | `show`, `check`, `lab`, `run`, `login`, `schema`, `adx`, `csv`, `collect` | [CLI.md](docs/CLI.md) |
 
 ## Hunt library
@@ -234,7 +234,7 @@ src/cindertrace/
   auth.py         Microsoft sign-in: browser (PKCE), device code, client secret; token cache
   errors.py       CinderException and the error tree, reading engine error responses
   envfile.py      settings files (.env): load_env, shell export, settings check
-  collect/        on-demand host collection: windows.py + the read-only collect_windows.ps1
+  collect/        on-demand host collection: windows.py + collect_windows.ps1, unix.py + collect_unix.sh
   engine/         LabEngine (local.py + lab_functions.py), DefenderEngine, LogAnalyticsEngine,
                   KustoEngine (REST), KustoLoader (uploads lab data to a test database)
   lab/            LabStore, SqliteStore, CSV mapping, fake data, scenarios
@@ -243,7 +243,7 @@ src/cindertrace/
   console/        colour registry, Terminal, table renderer
   cli.py          the `cindertrace` command
 tests/            offline tests; tests/integration/ for the cluster and tenant
-examples/         quickstart.py, my_hunts.py, tenant.py, windows_hunts.py
+examples/         quickstart.py, my_hunts.py, tenant.py, windows_hunts.py, unix_hunts.py
 scripts/          make_reference.py (regenerates the reference docs)
 docs/             see below
 ```
@@ -258,8 +258,8 @@ docs/             see below
 | [docs/REFERENCE.md](docs/REFERENCE.md) | to understand how it works: the lab, Kusto behaviours, workflows, conventions |
 | [docs/CLI.md](docs/CLI.md) | every command and option |
 | [docs/API.md](docs/API.md) | every class, function and method |
-| [docs/COLLECT.md](docs/COLLECT.md) | to collect a Windows computer's event logs and hunt over them |
-| [docs/SCHEMA.md](docs/SCHEMA.md) | every Defender and Windows event table and column |
+| [docs/COLLECT.md](docs/COLLECT.md) | to collect a Windows, Linux or macOS computer's logs and hunt over them |
+| [docs/SCHEMA.md](docs/SCHEMA.md) | every Defender, Windows event and Syslog table and column |
 | [docs/TESTING.md](docs/TESTING.md) | to test offline, on a free Azure cluster, or in your tenant |
 | [docs/RELEASING.md](docs/RELEASING.md) | to publish to PyPI |
 

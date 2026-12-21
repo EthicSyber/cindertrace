@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Collection on Linux and macOS: `cindertrace collect linux` reads the journal (or syslog text files
+  where there is no `journalctl`) into a `Syslog` table, and `cindertrace collect macos` reads the
+  unified log into the same table; both add the processes running at that moment to
+  `DeviceProcessEvents`, with the parent's details in the `InitiatingProcess*` columns. The tables
+  have the Sentinel and Defender shapes, so the same hunts run over them (`examples/unix_hunts.py`).
+  Nothing is installed and the collector only reads: one bundled POSIX shell script
+  (`collect_unix.sh`) runs under `/bin/sh` with a fixed PATH, arguments checked on both sides, every
+  line of output numbered and escaped, and a time limit that stops the script and everything it
+  started. Filters: `--unit`, `--identifier`, `--priority`, `--log-file` (Linux), `--subsystem`,
+  `--process`, `--info`, `--debug` (macOS). Rows already stored are skipped. New error
+  `SourceReadError` (`source_read`) under `CollectError`. How it works in `docs/COLLECT.md`.
 - Collection: `cindertrace collect windows --channel ... --since ...` reads event log channels on the
   Windows computer it runs on into a `WindowsEvent` table in a local lab store (`collected.db` by
   default), in the shape of the Sentinel table, so the same pipe-style hunts run over it. Nothing is

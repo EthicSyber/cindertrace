@@ -1036,3 +1036,30 @@ Windows event log records, one row per event, with the event's data in EventData
 | `EventData` | dynamic | The event's data fields by name (EventData.TargetUserName), all as text. |
 | `RawEventData` | string | The event's XML when it couldn't be read into EventData; empty otherwise. |
 | `Type` | string | The table name, WindowsEvent. |
+
+# Linux and macOS log tables
+
+Filled by `cindertrace collect linux` and `cindertrace collect macos` (see [COLLECT.md](COLLECT.md)), in
+the shape of the same table in a Sentinel workspace. Import with
+`from cindertrace.schema.syslog import Syslog`. The running processes they collect go into
+[DeviceProcessEvents](#deviceprocessevents).
+
+## Syslog
+
+Log entries from Linux and macOS computers, one row per entry.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `TimeGenerated` | datetime | When the entry was logged (UTC). |
+| `Computer` | string | The computer the entry was collected from. |
+| `EventTime` | datetime | When the program says it wrote the entry (UTC); the same as TimeGenerated when it doesn't say. |
+| `Facility` | string | The syslog facility, such as auth, authpriv, daemon or kern. On macOS, the subsystem, such as com.apple.xpc.launchd. Empty for syslog text files. |
+| `HostIP` | string | The address of the host that sent the entry; empty for local collection. |
+| `HostName` | string | The host name the entry carries. |
+| `ProcessID` | int | The process that logged the entry. |
+| `ProcessName` | string | The program that logged the entry: its syslog identifier (such as sshd), else its command name. |
+| `SeverityLevel` | string | emerg, alert, crit, err, warning, notice, info or debug. Empty for syslog text files. |
+| `SourceSystem` | string | Linux or macOS. |
+| `SyslogMessage` | string | The text of the entry. |
+| `CollectorHostName` | string | The computer that collected the entry. |
+| `Type` | string | The table name, Syslog. |

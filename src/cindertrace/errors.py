@@ -24,7 +24,8 @@ or a branch to handle one kind of failure::
         ├── CollectorBlockedError
         ├── CollectTimeoutError
         ├── CollectorOutputError
-        └── ChannelReadError
+        ├── ChannelReadError
+        └── SourceReadError
 
 Each error has the same fields: ``message``, ``code`` (a short, stable name to match on), ``hint`` (what
 to try next, or ``""``), ``query`` (the KQL text, when there is one) and ``details`` (extra facts such as
@@ -44,7 +45,8 @@ __all__ = [
     "QueryValidationError", "LabUnsupportedError", "EngineError", "AuthError", "PermissionDeniedError",
     "QueryRejectedError", "ThrottledError", "LimitExceededError", "ControlCommandRefusedError",
     "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "CollectError", "CollectorUnavailableError",
-    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "error_from_response",
+    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "SourceReadError",
+    "error_from_response",
 ]
 
 
@@ -272,15 +274,16 @@ class SecretInEnvFileError(EnvFileError):
 # --- collecting host logs ------------------------------------------------------------------------------
 
 class CollectError(CinderException):
-    """Collecting logs from a computer failed. ``collector`` names the collector (``"windows"``); nothing
-    was stored unless the message says so. Details never carry event contents."""
+    """Collecting logs from a computer failed. ``collector`` names the collector (``"windows"``, ``"linux"``
+    or ``"macos"``); nothing was stored unless the message says so. Details never carry event contents."""
 
     code = "collect"
-    default_hint = "Check the arguments with `cindertrace collect windows --dry-run`, which shows what would run."
+    default_hint = "Check the arguments with `cindertrace collect <system> --dry-run`, which shows what would run."
 
 
 class CollectorUnavailableError(CollectError):
-    """The collector can't run here: the wrong operating system, or PowerShell or the script is missing."""
+    """The collector can't run here: the wrong operating system, or the shell, PowerShell or the script is
+    missing."""
 
     code = "collector_unavailable"
     default_hint = ("`collect windows` reads the event logs of the Windows computer it runs on. Run it there, "
@@ -318,6 +321,16 @@ class ChannelReadError(CollectError):
     code = "channel_read"
     default_hint = ("Channel names are exact (`Get-WinEvent -ListLog *` lists them). The Security channel needs "
                     "a terminal run as administrator, or an account in the local Event Log Readers group.")
+
+
+class SourceReadError(CollectError):
+    """One or more sources on a Linux or macOS computer couldn't be read (the journal, a log file, the
+    unified log or the process list). Rows from the other sources were stored. ``sources`` maps each
+    failed source to its status."""
+
+    code = "source_read"
+    default_hint = ("A log file may need `sudo` to read (auth.log, secure). `journalctl` must be on the "
+                    "computer for the journal, and `log` for the macOS unified log.")
 
 
 # --- reading engine error responses -------------------------------------------------------------------

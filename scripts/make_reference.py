@@ -288,7 +288,7 @@ def _inline(d: str) -> str:
 def public_items() -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     for info in pkgutil.walk_packages(cindertrace.__path__, "cindertrace."):
-        if info.name.endswith(("__main__", "schema.defender")):
+        if info.name.endswith(("__main__", "schema.defender", "collect._runner")):  # private helpers
             continue
         mod = importlib.import_module(info.name)
         short = info.name.removeprefix("cindertrace.")
@@ -447,7 +447,7 @@ def _render_hunts() -> list[str]:
 
 
 def build_schema() -> str:
-    from cindertrace.schema import defender_registry, windows_registry
+    from cindertrace.schema import defender_registry, syslog_registry, windows_registry
 
     reg = defender_registry()
     names = reg.names()
@@ -471,6 +471,16 @@ def build_schema() -> str:
             "Filled by `cindertrace collect windows` (see [COLLECT.md](COLLECT.md)), in the shape of the same table",
             "in a Sentinel workspace. Import with `from cindertrace.schema.windows import WindowsEvent`.", ""]
     for table in windows_registry():
+        out += [f"## {table.__tablename__}", "", table.__description__, "",
+                "| Column | Type | Meaning |", "|---|---|---|"]
+        out += [f"| `{c.name}` | {c.kql_type.value} | {c.description} |" for c in table.__columns__.values()]
+        out.append("")
+    out += ["# Linux and macOS log tables", "",
+            "Filled by `cindertrace collect linux` and `cindertrace collect macos` (see [COLLECT.md](COLLECT.md)), in",
+            "the shape of the same table in a Sentinel workspace. Import with",
+            "`from cindertrace.schema.syslog import Syslog`. The running processes they collect go into",
+            "[DeviceProcessEvents](#deviceprocessevents).", ""]
+    for table in syslog_registry():
         out += [f"## {table.__tablename__}", "", table.__description__, "",
                 "| Column | Type | Meaning |", "|---|---|---|"]
         out += [f"| `{c.name}` | {c.kql_type.value} | {c.description} |" for c in table.__columns__.values()]
@@ -537,6 +547,28 @@ CLI_NOTES: dict[str, tuple[str, list[str]]] = {
                          "cindertrace collect windows --channel Microsoft-Windows-Sysmon/Operational --since 2h --dry-run",
                          "cindertrace collect windows --from-file events.jsonl --sqlite collected.db",
                          "cindertrace lab examples/windows_hunts.py:failed_logons --sqlite collected.db"]),
+    "collect linux": ("Reads this Linux computer's logs into the `Syslog` table and its running processes into\n"
+                      "`DeviceProcessEvents`, in a local lab store (`collected.db` unless you name one). Logs come from\n"
+                      "the journal, or from syslog text files when there is no `journalctl`. Nothing is installed and\n"
+                      "nothing on the computer changes: it runs the read-only shell script that ships with cindertrace\n"
+                      "with `/bin/sh`, without a shell command line, with a fixed PATH and a time limit. Rows already\n"
+                      "stored are skipped. A source that can't be read is reported after the others are stored.\n"
+                      "[COLLECT.md](COLLECT.md) explains the script and its output.",
+                      ["cindertrace collect linux --since 1d",
+                       "cindertrace collect linux --since 12h --identifier sshd --identifier sudo --priority warning",
+                       "sudo cindertrace collect linux --logs files --log-file /var/log/auth.log --no-processes",
+                       "cindertrace collect linux --since 2h --dry-run",
+                       "cindertrace collect linux --from-file host.jsonl --sqlite collected.db",
+                       "cindertrace lab examples/unix_hunts.py:ssh_failed_logons --sqlite collected.db"]),
+    "collect macos": ("Reads this Mac's unified log into the `Syslog` table and its running processes into\n"
+                      "`DeviceProcessEvents`, like `collect linux`. The unified log is large, so the default window\n"
+                      "is one hour and Info and Debug entries are left out unless you ask for them; `--subsystem`\n"
+                      "and `--process` narrow it further.",
+                      ["cindertrace collect macos --since 1h",
+                       "cindertrace collect macos --since 6h --subsystem com.apple.TCC --subsystem com.apple.xpc.launchd",
+                       "cindertrace collect macos --since 30m --process sshd --process sudo --info",
+                       "cindertrace collect macos --no-logs",
+                       "cindertrace lab examples/unix_hunts.py:running_from_temp --sqlite collected.db"]),
     "csv": ("Shows which table column each CSV header maps to (matched ignoring case and punctuation),\n"
             "which headers are ignored, and which table columns would stay empty. Nothing is loaded; use\n"
             "`CsvMapping` in Python to rename or convert columns, then `LabStore.load_csv`.",

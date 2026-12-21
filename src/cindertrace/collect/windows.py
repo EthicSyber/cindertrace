@@ -19,20 +19,17 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as _dt
-import json
 import os
 import pathlib
 import re
-import subprocess
 import sys
-import threading
 import xml.etree.ElementTree as ET
 from typing import Any, Iterable, Iterator
 
 from ..errors import (
     ChannelReadError, CollectError, CollectorBlockedError, CollectorOutputError, CollectorUnavailableError,
-    CollectTimeoutError,
 )
+from ._runner import MAX_LINE_BYTES, records, run_streaming
 
 __all__ = [
     "SCRIPT", "CollectRequest", "ChannelResult", "CollectResult", "parse_since", "find_powershell",
@@ -48,8 +45,6 @@ MAX_EVENT_IDS = 20
 MAX_EVENTS_LIMIT = 200_000
 DEFAULT_MAX_EVENTS = 5_000
 DEFAULT_TIMEOUT = 300.0
-MAX_LINE_BYTES = 16 * 1024 * 1024   # one event's XML is a few KB; anything this long is not an event
-MAX_STDERR_BYTES = 64 * 1024
 TABLE = "WindowsEvent"
 STATUSES = ("ok", "not_found", "access_denied", "disabled", "failed")
 LEVEL_NAMES = {0: "Information", 1: "Critical", 2: "Error", 3: "Warning", 4: "Information", 5: "Verbose"}
@@ -321,19 +316,7 @@ class _OutputReader:
 
 
 def _records(lines: Iterable[bytes | str], source: str) -> Iterator[tuple[int, Any]]:
-    for n, raw in enumerate(lines, 1):
-        if isinstance(raw, bytes):
-            if len(raw) > MAX_LINE_BYTES:
-                raise CollectorOutputError(f"{source}, line {n}: longer than {MAX_LINE_BYTES} bytes.",
-                                           collector="windows", line=n)
-            raw = raw.decode("utf-8", errors="replace")
-        text = raw.strip().lstrip("\ufeff")
-        if not text:
-            continue
-        try:
-            yield n, json.loads(text)
-        except ValueError:
-            raise CollectorOutputError(f"{source}, line {n}: not JSON.", collector="windows", line=n) from None
+    return records(lines, source, "windows")
 
 
 def _raise_script_error(error: dict[str, Any]) -> None:
@@ -371,74 +354,25 @@ def read_output_file(path: str | os.PathLike[str]) -> CollectResult:
 def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT) -> CollectResult:
     """Run the collector and read its output as it arrives. The process is stopped once ``timeout`` seconds
     pass; standard input is closed, so it can never wait for a person."""
-    if not command or not all(isinstance(part, str) for part in command):
-        raise _bad_request("The command must be a list of strings.")
-    if not 1 <= timeout <= 24 * 3600:
-        raise _bad_request(f"--timeout must be from 1 to 86400 seconds; got {timeout!r}.")
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if sys.platform == "win32" else 0
-    try:
-        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, shell=False, creationflags=flags)
-    except OSError as e:
-        raise CollectorUnavailableError(f"Couldn't start {command[0]!r}: {e.strerror or e}",
-                                        collector="windows") from None
-
-    timed_out = threading.Event()
-
-    def stop() -> None:
-        timed_out.set()
-        proc.kill()
-
-    stderr = bytearray()
-
-    def drain() -> None:  # read stderr all the time, so a full pipe can't stall the script
-        assert proc.stderr is not None
-        for chunk in iter(lambda: proc.stderr.read(8192), b""):
-            if len(stderr) < MAX_STDERR_BYTES:
-                stderr.extend(chunk[: MAX_STDERR_BYTES - len(stderr)])
-
-    timer = threading.Timer(timeout, stop)
-    timer.daemon = True
-    reader_thread = threading.Thread(target=drain, daemon=True)
-    timer.start()
-    reader_thread.start()
     reader = _OutputReader("the collector's output")
-    problem: CollectError | None = None
-    try:
-        assert proc.stdout is not None
-        lines = iter(lambda: proc.stdout.readline(MAX_LINE_BYTES + 1), b"")
+
+    def consume(lines: Iterator[bytes]) -> None:
         for n, record in _records(lines, "the collector's output"):
             reader.feed(n, record)
             if reader.error:
                 break
-    except CollectError as e:
-        problem = e
-    finally:
-        timer.cancel()
-        if proc.poll() is None:
-            proc.kill()
-        exit_code = proc.wait()
-        reader_thread.join(5)
-        for pipe in (proc.stdout, proc.stderr):
-            if pipe is not None:
-                pipe.close()
 
-    if timed_out.is_set():
-        raise CollectTimeoutError(f"The collector didn't finish within {timeout:g} seconds and was stopped; "
-                                  "nothing was stored.", collector="windows", timeout=timeout)
+    finished = run_streaming(command, timeout, consume, collector="windows")
     if reader.error:
         _raise_script_error(reader.error)
-    if problem is not None:
-        raise problem
     if not reader.result.complete:
-        text = stderr.decode("utf-8", errors="replace")
-        if any(phrase in text.lower() for phrase in _POLICY_TEXT):
+        if any(phrase in finished.stderr.lower() for phrase in _POLICY_TEXT):
             raise CollectorBlockedError("Windows refused to run the collector script (execution policy).",
-                                        collector="windows", exit_code=exit_code)
-        first = next((line.strip() for line in text.splitlines() if line.strip()), "")
+                                        collector="windows", exit_code=finished.exit_code)
+        first = finished.first_error_line()
         raise CollectorOutputError("The collector stopped before finishing (exit code "
-                                   f"{exit_code}){': ' + first[:300] if first else ''}; nothing was stored.",
-                                   collector="windows", exit_code=exit_code)
+                                   f"{finished.exit_code}){': ' + first if first else ''}; nothing was stored.",
+                                   collector="windows", exit_code=finished.exit_code)
     return reader.result
 
 

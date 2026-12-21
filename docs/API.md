@@ -1923,6 +1923,57 @@ Public names not covered above, by module.
   Each line is `to_dict()` plus the UTC time and cindertrace version, so past failures can be
   searched later. It holds the query text but never result rows or secrets.
 
+### `cindertrace.collect.unix`
+
+- class `UnixCollectRequest(system, sources, start, max_entries=5000, units=(), identifiers=(), priority=None, files=(), subsystems=(), process_names=(), include_info=False, include_debug=False)`: What to read on a Linux or macOS computer. Creating one checks every value, with the same limits the script applies.
+
+  `system` is `"linux"` or `"macos"`. `sources` holds `logs` (Linux: the journal, or the syslog
+  text files when there is no `journalctl`; macOS: the unified log), `journal`, `syslog_files`,
+  `unified_log` and `processes`. The filters apply to their own source: `units`, `identifiers`
+  and `priority` to the journal, `files` to the syslog files, `subsystems`, `processes` and
+  `include_info`/`include_debug` to the unified log.
+- function `find_shell(system)`: `/bin/sh`, after checking that this computer runs `system`. PATH is never searched.
+- function `build_command(request, shell='/bin/sh', script=None)`: The command as a list (the shell, the script, then each argument): it runs without a shell command line, so nothing in it is ever read as code. `script` defaults to the one that ships with cindertrace.
+- class `SourceResult(name, status='ok', count=0, truncated=False, message='')`: How one source went: `name` is `journal`, `file:/var/log/auth.log`, `unified_log` or `processes`; `status` is ok, limited, not_found, access_denied or failed; `count` is the rows it gave; `truncated` means --max-entries was reached, so older entries in the window were left out.
+- class `UnixCollectResult(system='', computer='', kernel='', start_utc='', collected_utc='', sources=[], syslog_rows=[], process_rows=[], unparsed=0, complete=False, added=[], duplicates=[], notes=[])`: Everything one run produced: the computer, each source's result, the `Syslog` rows and the `DeviceProcessEvents` rows. After `store_rows`, `added` and `duplicates` count rows per table.
+- function `read_output(lines, source='collector output', expect=None)`: Read the script's JSON lines into a :class:`UnixCollectResult`. Raises unless the output is complete. `expect` (`"linux"` or `"macos"`) refuses output collected on the other system.
+- function `read_output_file(path, expect=None)`: Read a file the script wrote (`sh collect_unix.sh ... > host.jsonl`).
+- function `run_collector(command, timeout=300.0, *, expect=None, env=None)`: Run the collector and read its output as it arrives. Everything it started is stopped once `timeout` seconds pass. It runs with a fixed PATH and the C locale (`env` replaces that).
+- function `journal_to_row(text, context)`: One `journalctl --output=json` line as a `Syslog` row, or `None` if it can't be read.
+
+  `Facility` and `SeverityLevel` use syslog's names (`auth`, `err`); `ProcessName` is the
+  syslog identifier, else the command name; `HostName` is the host the entry names.
+- function `syslog_line_to_row(text, context)`: One line of a syslog text file (`Dec 20 18:00:00 host sshd[812]: ...` or with an ISO 8601 time) as a `Syslog` row, or `None` if it isn't in either form.
+
+  A time without a year or offset is read in the computer's own offset (from the start line), in the
+  year that puts it at most a day after the collection. Text files don't say the facility or severity,
+  so those stay empty.
+- function `unified_to_row(text, context)`: One `log show --style ndjson` line as a `Syslog` row, or `None` if it can't be read.
+
+  `Facility` holds the entry's subsystem (such as `com.apple.xpc.launchd`); `SeverityLevel` maps the
+  message type: Fault is `crit`, Error `err`, Default `notice`, Info `info`, Debug `debug`.
+- function `process_rows(lines, context, *, names=None, users=None, images=None)`: `ps` lines (`PID PPID UID <start, 5 words, UTC> COMMAND LINE`) as `DeviceProcessEvents` rows, with the parent's details in the `InitiatingProcess*` columns. Returns the rows, the number of lines that couldn't be read, and notes for the summary.
+
+  Each row is a process that was running when the collector ran: `Timestamp` is that moment,
+  `ProcessCreationTime` when the process started, and `ActionType` is `ProcessRunning`. The
+  collector's own processes are left out.
+- function `store_rows(store, result)`: Add the result's rows to `store`: log entries to `Syslog` and processes to `DeviceProcessEvents` (each created on first use). Rows already stored are skipped: the same log entry (computer, time, process and message), or the same process (computer, process ID and start time) seen by an earlier run, which keeps the first time it was seen. Sets `added` and `duplicates` and returns the result.
+- function `raise_for_sources(result)`: Raise :class:`SourceReadError` if any source in `result` couldn't be read.
+- function `window_start(since, system)`: The start of the log window: `since` as `"12h"`-style or an ISO 8601 time, in UTC.
+- function `collect_linux(store, since='1d', *, logs='auto', processes=True, units=(), identifiers=(), priority=None, files=(), max_entries=5000, timeout=300.0, raise_on_source_error=False)`: Read this Linux computer's logs and running processes into `store`.
+
+  `logs` is `"auto"` (the journal, or the syslog text files when there is no `journalctl`),
+  `"journal"`, `"files"` or `"none"`. `units`, `identifiers` and `priority` narrow the journal;
+  `files` names the text files (default: whichever of /var/log/syslog, messages, auth.log and secure
+  exist). `since` is `"12h"`-style or an ISO 8601 time. Every value is checked before anything runs.
+  Sources that couldn't be read are in `result.failed` (or raise :class:`SourceReadError` with
+  `raise_on_source_error=True`, after the others are stored).
+- function `collect_macos(store, since='1h', *, logs=True, processes=True, subsystems=(), process_names=(), include_info=False, include_debug=False, max_entries=5000, timeout=300.0, raise_on_source_error=False)`: Read this Mac's unified log and running processes into `store`.
+
+  `subsystems` and `process_names` narrow the log (entries must match one of each list given);
+  Info and Debug entries are left out unless `include_info` or `include_debug`. The unified log is
+  large, so the default window is one hour. Otherwise as :func:`collect_linux`.
+
 ### `cindertrace.collect.windows`
 
 - function `parse_since(text, now=None)`: The start of the collection window, in UTC to the second.
@@ -1951,16 +2002,22 @@ Public names not covered above, by module.
 
 ### `cindertrace.errors`
 
-- class `CollectError(message='', *, hint=None, code=None, query=None, **details)`: Collecting logs from a computer failed. `collector` names the collector (`"windows"`); nothing was stored unless the message says so. Details never carry event contents.
-- class `CollectorUnavailableError(message='', *, hint=None, code=None, query=None, **details)`: The collector can't run here: the wrong operating system, or PowerShell or the script is missing.
+- class `CollectError(message='', *, hint=None, code=None, query=None, **details)`: Collecting logs from a computer failed. `collector` names the collector (`"windows"`, `"linux"` or `"macos"`); nothing was stored unless the message says so. Details never carry event contents.
+- class `CollectorUnavailableError(message='', *, hint=None, code=None, query=None, **details)`: The collector can't run here: the wrong operating system, or the shell, PowerShell or the script is missing.
 - class `CollectorBlockedError(message='', *, hint=None, code=None, query=None, **details)`: Windows refused to run the collector script, usually because of the PowerShell execution policy. cindertrace never bypasses that policy.
 - class `CollectTimeoutError(message='', *, hint=None, code=None, query=None, **details)`: The collector ran past its time limit and was stopped; nothing from that run was stored.
 - class `CollectorOutputError(message='', *, hint=None, code=None, query=None, **details)`: The collector's output was cut short or isn't in the expected format; nothing was stored.
 - class `ChannelReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more channels couldn't be read (not found, access denied, turned off). Events from the other channels were stored. `channels` maps each failed channel to its status.
+- class `SourceReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more sources on a Linux or macOS computer couldn't be read (the journal, a log file, the unified log or the process list). Rows from the other sources were stored. `sources` maps each failed source to its status.
 
 ### `cindertrace.schema`
 
 - function `windows_registry()`: Registry of the Windows event tables (`WindowsEvent`).
+- function `syslog_registry()`: Registry of the Linux and macOS log table (`Syslog`).
+
+### `cindertrace.schema.syslog`
+
+- class `Syslog(name=None)`: Log entries from Linux and macOS computers: one row per entry.
 
 ### `cindertrace.schema.windows`
 
