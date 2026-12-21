@@ -1,0 +1,111 @@
+<main id="main">
+
+<section class="hero">
+  <div class="hero-glow" aria-hidden="true"></div>
+  <img class="hero-banner" src="assets/img/banner-dark.png" alt="cindertrace" width="1040" height="370">
+  <p class="eyebrow">KQL threat hunting in Python &middot; v{{version}}</p>
+  <h1 class="hero-title">Follow the <span class="flame-text">trace</span>.</h1>
+  <p class="lede">Write KQL threat hunts in Python, prove them against planted attacks, then run them on Kusto and Defender.</p>
+  <p class="cta">
+    <a class="btn btn-primary" href="quickstart.html">Get started</a>
+    <a class="btn" href="api.html">API reference</a>
+    <a class="btn btn-ghost" href="https://github.com/EthicSyber/cindertrace" target="_blank" rel="noopener">GitHub</a>
+  </p>
+  <div class="install" role="group" aria-label="Install command">
+    <span class="prompt" aria-hidden="true">$</span><code>pip install cindertrace</code>
+    <button class="copy" type="button" data-copy="pip install cindertrace" aria-label="Copy install command">Copy</button>
+  </div>
+  <ul class="facts">
+    <li>No dependencies</li><li>Python 3.10 to 3.14</li><li>Read-only by design</li><li>MIT licence</li>
+  </ul>
+</section>
+
+<section class="band">
+  <div class="section-head">
+    <p class="eyebrow">Hunts as Python</p>
+    <h2>Pipe it in Python. Get readable KQL out.</h2>
+    <p>Defender tables are classes and columns are attributes. Every query is a tree that is checked on your machine before it goes anywhere, then printed as plain KQL with <code>.kql()</code>.</p>
+  </div>
+  <div class="translate">
+    <div class="pane">{{python_sample}}</div>
+    <div class="arrow" aria-hidden="true"><span></span></div>
+    <div class="pane">{{kql_sample}}</div>
+  </div>
+</section>
+
+<section class="band trace-band">
+  <div class="section-head">
+    <p class="eyebrow">The story</p>
+    <h2>Every intrusion burns something.</h2>
+    <p>Long after the fire, small things are left behind: a burst of failed logons at 3 a.m., a document that started a shell, one connection to a server nobody recognises. On their own they are <b>cinders</b>. Hunting is noticing them, and following the <b>trace</b> from each one back to what started it.</p>
+  </div>
+  <ol class="trace" aria-label="A trace from email to command and control">
+    <li style="--i:0"><span class="node" aria-hidden="true"></span><p class="t-kind">Email</p><p class="t-what">Overdue invoice #88213</p><p class="t-detail">reaches three mailboxes</p></li>
+    <li style="--i:1"><span class="node" aria-hidden="true"></span><p class="t-kind">File</p><p class="t-what">Invoice_88213.docm</p><p class="t-detail">opened on ws-1296</p></li>
+    <li style="--i:2"><span class="node" aria-hidden="true"></span><p class="t-kind">Process</p><p class="t-what">winword.exe &rarr; powershell.exe</p><p class="t-detail">hidden window, encoded command</p></li>
+    <li style="--i:3"><span class="node" aria-hidden="true"></span><p class="t-kind">Connection</p><p class="t-what">185.220.101.47</p><p class="t-detail">five seconds later</p></li>
+  </ol>
+  <p class="trace-more"><a href="overview.html#following-a-trace">Hunt this attack yourself in the lab &rarr;</a></p>
+</section>
+
+<section class="band">
+  <div class="cards four">
+    <article class="card concept"><h3><span class="dot"></span>Cinders</h3><p>The signals your hunts pull out of the telemetry.</p></article>
+    <article class="card concept"><h3><span class="dot"></span>The trace</h3><p>The path between them: from an email to a file, a process, a connection.</p></article>
+    <article class="card concept"><h3><span class="dot"></span>The hearth</h3><p>Where results gather. Every result is a <code>Hearth</code> you can filter, group and pivot in Python.</p></article>
+    <article class="card concept"><h3><span class="dot"></span>The lab</h3><p>A controlled burn: fake Defender telemetry with planted attacks, so you know what a good hunt should find.</p></article>
+  </div>
+</section>
+
+<section class="band">
+  <div class="section-head">
+    <p class="eyebrow">What it gives you</p>
+    <h2>Built for the hunt, end to end.</h2>
+  </div>
+  <div class="cards three">
+    <article class="card"><h3>Checks before anything runs</h3><p>A misspelt column, a column dropped two steps earlier or a missing time filter is caught on your machine, not after a round trip.</p><a href="cookbook.html#checking-before-you-run">Validation</a></article>
+    <article class="card"><h3>A lab that follows Kusto's rules</h3><p>A hunt that finds the planted attack in the lab finds it on a real cluster too. The tests compare the two.</p><a href="reference.html#8-the-lab">The lab</a></article>
+    <article class="card"><h3>Fifteen ready hunts</h3><p>Email, endpoint and identity hunts you can run as they are, or read to write your own with <code>@hunt</code>.</p><a href="overview.html#hunt-library">Hunt library</a></article>
+    <article class="card"><h3>Results you can work with</h3><p>IOC checks, baseline comparisons, CSV and JSON export, and the vertical view for wide rows.</p><a href="cookbook.html#hearth">Hearth</a></article>
+    <article class="card"><h3>Host collection on demand</h3><p>Read a Windows, Linux or macOS computer's logs into the lab and hunt them with the same queries. Nothing is installed.</p><a href="collect.html">Collection</a></article>
+    <article class="card"><h3>Sign-in with the standard library</h3><p>Microsoft Entra ID by browser, device code or secret, with no extra packages to vet.</p><a href="setup.html">Setup</a></article>
+  </div>
+</section>
+
+<section class="band">
+  <div class="section-head">
+    <p class="eyebrow">One hunt, four places</p>
+    <h2>Same query. Same kind of result.</h2>
+  </div>
+  <div class="engines">
+    <div class="engine"><code>LabEngine</code><p>Offline: fake, CSV or saved data, with Kusto's rules</p></div>
+    <div class="engine"><code>KustoEngine</code><p>Azure Data Explorer, the free cluster included</p></div>
+    <div class="engine"><code>DefenderEngine</code><p>Microsoft Defender XDR advanced hunting</p></div>
+    <div class="engine"><code>LogAnalyticsEngine</code><p>Microsoft Sentinel and Log Analytics</p></div>
+  </div>
+  <p class="note-line">Connectors only send read queries. Every query is validated before it goes out, and management commands are refused.</p>
+</section>
+
+<section class="band">
+  <div class="section-head">
+    <p class="eyebrow">Documentation</p>
+    <h2>Pick up the trail.</h2>
+  </div>
+  <div class="cards three docs-grid">
+    <a class="card link-card" href="quickstart.html"><h3>Quick start</h3><p>Install and write a first hunt in about fifteen minutes. No Azure account needed.</p></a>
+    <a class="card link-card" href="setup.html"><h3>Setup</h3><p>Connect a free Azure Data Explorer cluster or your Defender tenant, step by step.</p></a>
+    <a class="card link-card" href="cookbook.html"><h3>Cookbook</h3><p>An example for each thing: joins, lets, CSVs, SQLite, your tenant.</p></a>
+    <a class="card link-card" href="api.html"><h3>Library API</h3><p>Every class, function and method, generated from the code.</p></a>
+    <a class="card link-card" href="cli.html"><h3>Command line</h3><p>Every <code>cindertrace</code> command and option.</p></a>
+    <a class="card link-card" href="schema.html"><h3>Tables and columns</h3><p>Every Defender, Windows event and Syslog table the DSL knows.</p></a>
+  </div>
+</section>
+
+<section class="band final">
+  <h2>Start in the lab.</h2>
+  <p>Three commands, no sign-in: list the hunts, read the KQL one builds, and run it on fake data with a planted attack.</p>
+  <div class="final-code">{{lab_sample}}</div>
+  <p class="cta"><a class="btn btn-primary" href="quickstart.html">Read the quick start</a></p>
+</section>
+
+</main>

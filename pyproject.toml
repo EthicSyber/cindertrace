@@ -31,7 +31,7 @@ dependencies = []  # everything, cloud sign-in included, is standard library onl
 
 [project.urls]
 Homepage = "https://github.com/EthicSyber/cindertrace"
-Documentation = "https://github.com/EthicSyber/cindertrace/blob/main/docs/QUICKSTART.md"
+Documentation = "https://ethicsyber.github.io/cindertrace/"
 Changelog = "https://github.com/EthicSyber/cindertrace/blob/main/CHANGELOG.md"
 Issues = "https://github.com/EthicSyber/cindertrace/issues"
 Source = "https://github.com/EthicSyber/cindertrace"

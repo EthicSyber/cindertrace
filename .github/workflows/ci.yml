@@ -22,6 +22,7 @@ jobs:
       - run: python -m pyflakes src tests examples scripts
       - run: python -m pytest examples/my_hunts.py tests
       - run: python scripts/make_reference.py --check
+      - run: python scripts/build_site.py --check
       - run: python -m build
       - run: twine check --strict dist/*
 

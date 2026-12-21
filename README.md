@@ -12,6 +12,7 @@
 </p>
 
 <p align="center">
+  <a href="https://ethicsyber.github.io/cindertrace/">Website</a> ·
   <a href="docs/QUICKSTART.md">Quick start</a> ·
   <a href="#following-a-trace">Following a trace</a> ·
   <a href="docs/COOKBOOK.md">Cookbook</a> ·
@@ -265,6 +266,10 @@ docs/             see below
 
 `API.md`, `CLI.md` and `SCHEMA.md` are generated from the code: change the docstrings or the CLI,
 then run `python scripts/make_reference.py`. The logo, banners and icons are in `docs/images/`.
+
+The website, [ethicsyber.github.io/cindertrace](https://ethicsyber.github.io/cindertrace/), is built
+from these same files by `python scripts/build_site.py` (standard library only; the theme is in
+`site/`) and published to GitHub Pages on every push to `main`.
 
 ## Status
 
