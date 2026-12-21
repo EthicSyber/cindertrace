@@ -43,6 +43,7 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 | `auth.py` | Entra sign-in (browser + PKCE, device code, client secret) and the token cache |
 | `errors.py` | `CinderException` and its tree; `error_from_response` turns engine HTTP errors into specific classes |
 | `envfile.py` | `.env` parsing, `load_env`, shell export; refuses secrets in files |
+| `collect/` | on-demand host collection: `windows.py` (request checks, run, output reader, XML to rows) and `collect_windows.ps1` |
 | `lab/` | `LabStore`, SQLite store, CSV mapping, fake data, planted attack scenarios |
 | `hearth.py`, `results.py`, `console/` | Hearth tables, `ResultSet`, terminal output |
 | `schema/data/defender.json` | the bundled schema; `schema/defender.py` is generated from it |
@@ -59,6 +60,13 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 **Engines are read-only.** Every engine validates before sending and refuses anything starting with `.`
 (control commands). Don't add a write path to an engine. Writing lives only in `KustoLoader`, only inside
 its own `cindertrace` folder, and never touches a table it didn't create.
+
+**Collectors only read, and their scripts are code.** `cindertrace collect` installs nothing on a host
+and its scripts never write, clear or configure anything. A collector script gets the same care as the
+package: strict mode, every argument checked again inside the script, no command text built from
+strings (programs start from an argument list, never through a shell), a time limit, no execution-policy
+bypass, and tests (the PowerShell ones run under `pwsh` with a stand-in `Get-WinEvent`). Collected host
+logs are work data: they stay in local, git-ignored stores.
 
 **Errors explain themselves.** Everything raised is a `CinderException` subclass from `errors.py`,
 with a stable `code` and a `hint` that says what to try next. Give a new kind of failure its own

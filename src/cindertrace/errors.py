@@ -17,8 +17,14 @@ or a branch to handle one kind of failure::
     │   ├── LimitExceededError
     │   ├── ControlCommandRefusedError
     │   └── EngineUnavailableError
-    └── EnvFileError              a settings file can't be read
-        └── SecretInEnvFileError
+    ├── EnvFileError              a settings file can't be read
+    │   └── SecretInEnvFileError
+    └── CollectError              collecting host logs failed
+        ├── CollectorUnavailableError
+        ├── CollectorBlockedError
+        ├── CollectTimeoutError
+        ├── CollectorOutputError
+        └── ChannelReadError
 
 Each error has the same fields: ``message``, ``code`` (a short, stable name to match on), ``hint`` (what
 to try next, or ``""``), ``query`` (the KQL text, when there is one) and ``details`` (extra facts such as
@@ -37,7 +43,8 @@ __all__ = [
     "CinderException", "QueryBuildError", "LengthMismatchError", "UnevenArgumentsError",
     "QueryValidationError", "LabUnsupportedError", "EngineError", "AuthError", "PermissionDeniedError",
     "QueryRejectedError", "ThrottledError", "LimitExceededError", "ControlCommandRefusedError",
-    "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "error_from_response",
+    "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "CollectError", "CollectorUnavailableError",
+    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "error_from_response",
 ]
 
 
@@ -82,7 +89,7 @@ class CinderException(Exception):
 
 
 _SUMMARY_KEYS = ("engine", "status", "server_code", "limit", "retry_after", "line", "position", "path", "name",
-                 "command", "url")
+                 "command", "url", "collector", "channels", "timeout", "exit_code")
 
 
 # --- building a query -------------------------------------------------------------------------------
@@ -260,6 +267,57 @@ class SecretInEnvFileError(EnvFileError):
     code = "secret_in_env_file"
     default_hint = ("Remove the secret from the file and set it in the shell for this session only, "
                     "or use delegated sign-in, which needs no secret.")
+
+
+# --- collecting host logs ------------------------------------------------------------------------------
+
+class CollectError(CinderException):
+    """Collecting logs from a computer failed. ``collector`` names the collector (``"windows"``); nothing
+    was stored unless the message says so. Details never carry event contents."""
+
+    code = "collect"
+    default_hint = "Check the arguments with `cindertrace collect windows --dry-run`, which shows what would run."
+
+
+class CollectorUnavailableError(CollectError):
+    """The collector can't run here: the wrong operating system, or PowerShell or the script is missing."""
+
+    code = "collector_unavailable"
+    default_hint = ("`collect windows` reads the event logs of the Windows computer it runs on. Run it there, "
+                    "or load a file the script wrote with --from-file.")
+
+
+class CollectorBlockedError(CollectError):
+    """Windows refused to run the collector script, usually because of the PowerShell execution policy.
+    cindertrace never bypasses that policy."""
+
+    code = "collector_blocked"
+    default_hint = ("Run `Get-ExecutionPolicy -List` to see which scope blocks scripts. If a policy set by your "
+                    "organisation blocks it, ask its owner; cindertrace won't work around it.")
+
+
+class CollectTimeoutError(CollectError):
+    """The collector ran past its time limit and was stopped; nothing from that run was stored."""
+
+    code = "collect_timeout"
+    default_hint = "Collect less at once: a shorter --since, fewer channels, --event-id, or a lower --max-events. Or raise --timeout."
+
+
+class CollectorOutputError(CollectError):
+    """The collector's output was cut short or isn't in the expected format; nothing was stored."""
+
+    code = "collector_output"
+    default_hint = ("Run the script by hand (`--dry-run` prints the command) and look at its output; if it came "
+                    "from a file, write that file again with the script that ships with this version.")
+
+
+class ChannelReadError(CollectError):
+    """One or more channels couldn't be read (not found, access denied, turned off). Events from the
+    other channels were stored. ``channels`` maps each failed channel to its status."""
+
+    code = "channel_read"
+    default_hint = ("Channel names are exact (`Get-WinEvent -ListLog *` lists them). The Security channel needs "
+                    "a terminal run as administrator, or an account in the local Event Log Readers group.")
 
 
 # --- reading engine error responses -------------------------------------------------------------------

@@ -447,7 +447,7 @@ def _render_hunts() -> list[str]:
 
 
 def build_schema() -> str:
-    from cindertrace.schema import defender_registry
+    from cindertrace.schema import defender_registry, windows_registry
 
     reg = defender_registry()
     names = reg.names()
@@ -466,6 +466,14 @@ def build_schema() -> str:
             out += [desc.split("\n\n")[0], ""]
         out += ["| Column | Type |", "|---|---|"]
         out += [f"| `{c}` | {t.value if t else ''} |" for c, t in table.schema().items()]
+        out.append("")
+    out += ["# Windows event tables", "",
+            "Filled by `cindertrace collect windows` (see [COLLECT.md](COLLECT.md)), in the shape of the same table",
+            "in a Sentinel workspace. Import with `from cindertrace.schema.windows import WindowsEvent`.", ""]
+    for table in windows_registry():
+        out += [f"## {table.__tablename__}", "", table.__description__, "",
+                "| Column | Type | Meaning |", "|---|---|---|"]
+        out += [f"| `{c.name}` | {c.kql_type.value} | {c.description} |" for c in table.__columns__.values()]
         out.append("")
     return "\n".join(out).rstrip("\n") + "\n"
 
@@ -518,6 +526,17 @@ CLI_NOTES: dict[str, tuple[str, list[str]]] = {
                     "cindertrace adx upload --tables DeviceLogonEvents DeviceInfo --scenario bruteforce"]),
     "adx tables": ("Lists the tables in the `cindertrace` folder.", ["cindertrace adx tables"]),
     "adx drop": ("Drops every table in the `cindertrace` folder, and nothing else.", ["cindertrace adx drop"]),
+    "collect windows": ("Reads Windows event log channels on this computer into the `WindowsEvent` table of a local\n"
+                        "lab store (`collected.db` unless you name one), then the lab runs hunts over them. Nothing is\n"
+                        "installed and nothing on the computer changes: it runs the read-only PowerShell script that ships\n"
+                        "with cindertrace, without a shell and with a time limit, and leaves the execution policy alone.\n"
+                        "Events already stored are skipped. A channel that can't be read is reported after the others\n"
+                        "are stored. [COLLECT.md](COLLECT.md) explains the script and its output.",
+                        ["cindertrace collect windows --channel Security --channel System --since 1d",
+                         "cindertrace collect windows --channel Security --event-id 4624 --event-id 4625 --since 12h",
+                         "cindertrace collect windows --channel Microsoft-Windows-Sysmon/Operational --since 2h --dry-run",
+                         "cindertrace collect windows --from-file events.jsonl --sqlite collected.db",
+                         "cindertrace lab examples/windows_hunts.py:failed_logons --sqlite collected.db"]),
     "csv": ("Shows which table column each CSV header maps to (matched ignoring case and punctuation),\n"
             "which headers are ignored, and which table columns would stay empty. Nothing is loaded; use\n"
             "`CsvMapping` in Python to rename or convert columns, then `LabStore.load_csv`.",

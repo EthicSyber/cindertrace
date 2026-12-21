@@ -14,7 +14,8 @@
 from __future__ import annotations
 
 from .errors import (
-    AuthError, CinderException, ControlCommandRefusedError, EngineError, EngineUnavailableError, EnvFileError,
+    AuthError, ChannelReadError, CinderException, CollectError, CollectorBlockedError, CollectorOutputError,
+    CollectorUnavailableError, CollectTimeoutError, ControlCommandRefusedError, EngineError, EngineUnavailableError, EnvFileError,
     LabUnsupportedError, LengthMismatchError, LimitExceededError, PermissionDeniedError, QueryBuildError,
     QueryRejectedError, QueryValidationError, SecretInEnvFileError, ThrottledError, UnevenArgumentsError,
 )
@@ -68,7 +69,8 @@ __all__ = [
     "CinderException", "QueryBuildError", "QueryValidationError", "LengthMismatchError",
     "UnevenArgumentsError", "LabUnsupportedError", "EngineError", "AuthError", "PermissionDeniedError",
     "QueryRejectedError", "ThrottledError", "LimitExceededError", "ControlCommandRefusedError",
-    "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "load_env",
+    "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "CollectError", "CollectorUnavailableError",
+    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "load_env",
 ]
 
 

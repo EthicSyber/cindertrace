@@ -42,6 +42,7 @@ parameters it needs if you leave one out.
 | [`adx upload`](#cindertrace-adx-upload) | generate a lab (timestamps relative to now) and upload it as tables |
 | [`adx tables`](#cindertrace-adx-tables) | list the tables cindertrace uploaded |
 | [`adx drop`](#cindertrace-adx-drop) | drop every table cindertrace uploaded (nothing else) |
+| [`collect windows`](#cindertrace-collect-windows) | read this computer's Windows event logs into WindowsEvent |
 | [`csv`](#cindertrace-csv) | preview how a CSV maps onto a table |
 | [`env export`](#cindertrace-env-export) | print a settings file as commands for your shell |
 | [`env check`](#cindertrace-env-check) | list each setting and where it comes from, without values |
@@ -396,6 +397,45 @@ Examples:
 
 ```bash
 cindertrace adx drop
+```
+
+### `cindertrace collect windows`
+
+Read this computer's Windows event logs into WindowsEvent.
+
+Reads Windows event log channels on this computer into the `WindowsEvent` table of a local
+lab store (`collected.db` unless you name one), then the lab runs hunts over them. Nothing is
+installed and nothing on the computer changes: it runs the read-only PowerShell script that ships
+with cindertrace, without a shell and with a time limit, and leaves the execution policy alone.
+Events already stored are skipped. A channel that can't be read is reported after the others
+are stored. [COLLECT.md](COLLECT.md) explains the script and its output.
+
+```
+cindertrace collect windows [-h] [--channel NAME] [--since SINCE] [--event-id ID] [--max-events MAX_EVENTS] [--timeout TIMEOUT] [--sqlite FILE | --save DIR] [--from-file FILE] [--powershell PATH] [--dry-run] [--env-file PATH]
+```
+
+| Option | Meaning |
+|---|---|
+| `--channel NAME` | a channel to read, such as Security, System or Microsoft-Windows-Sysmon/Operational (repeat for more, up to 16) (repeatable) |
+| `--since SINCE` | how far back: 30m, 12h, 7d, 1d12h, or an ISO 8601 time (default 1d) |
+| `--event-id ID` | only this event ID (repeat for more, up to 20) (repeatable) |
+| `--max-events MAX_EVENTS` | the most events per channel, newest first (default 5000, at most 200000) |
+| `--timeout TIMEOUT` | stop the collector after this many seconds; nothing is stored then (default 300) |
+| `--sqlite FILE` | the SQLite lab database to add the events to (default collected.db) |
+| `--save DIR` | a lab folder to add the events to instead |
+| `--from-file FILE` | store a file the collector script wrote, instead of running it |
+| `--powershell PATH` | full path of the PowerShell to use (default: Windows PowerShell under %%SystemRoot%%) |
+| `--dry-run` | check the arguments and print the command that would run; read nothing |
+| `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
+
+Examples:
+
+```bash
+cindertrace collect windows --channel Security --channel System --since 1d
+cindertrace collect windows --channel Security --event-id 4624 --event-id 4625 --since 12h
+cindertrace collect windows --channel Microsoft-Windows-Sysmon/Operational --since 2h --dry-run
+cindertrace collect windows --from-file events.jsonl --sqlite collected.db
+cindertrace lab examples/windows_hunts.py:failed_logons --sqlite collected.db
 ```
 
 ### `cindertrace csv`

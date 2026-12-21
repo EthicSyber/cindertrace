@@ -22,3 +22,17 @@ jobs:
       - run: python scripts/make_reference.py --check
       - run: python -m build
       - run: twine check --strict dist/*
+
+  # The collector against real event logs, under Windows PowerShell 5.1 and PowerShell 7.
+  # The Linux jobs above already run its tests under pwsh with a stand-in Get-WinEvent.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install -e '.[dev]'
+      - run: python -m pytest tests/test_collect_windows.py -v -rs
+        env:
+          CINDERTRACE_WINDOWS_LIVE: "1"

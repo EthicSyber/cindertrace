@@ -1923,6 +1923,49 @@ Public names not covered above, by module.
   Each line is `to_dict()` plus the UTC time and cindertrace version, so past failures can be
   searched later. It holds the query text but never result rows or secrets.
 
+### `cindertrace.collect.windows`
+
+- function `parse_since(text, now=None)`: The start of the collection window, in UTC to the second.
+
+  `text` is a length of time back from `now` (`30m`, `12h`, `7d`, `1d12h`) or a point in time
+  in ISO 8601 (`2026-12-20T08:00:00Z`; without an offset it is read as UTC).
+- class `CollectRequest(channels, start, max_events=5000, event_ids=())`: What to read: channels, the window's start (UTC), the most events per channel and optional event IDs. Creating one checks every value, with the same limits the script applies.
+- function `find_powershell(explicit=None)`: The PowerShell to run: `explicit` (an absolute path) if given, else Windows PowerShell at its fixed place under `%SystemRoot%`. PATH is never searched, so another program named powershell can't stand in.
+- function `build_command(request, powershell, script=None)`: The command as a list (program, then each argument): it runs without a shell, so nothing in it is ever read as code. No profile is loaded, nothing waits for input, and the execution policy is left as it is. `script` defaults to the collector that ships with cindertrace (`SCRIPT`).
+- class `ChannelResult(name, status='ok', count=0, truncated=False, message='')`: How one channel went: `status` is ok, not_found, access_denied, disabled or failed; `count` is the events read; `truncated` means --max-events was reached, so older events in the window were not read.
+- class `CollectResult(computer='', start_utc='', channels=[], rows=[], unparsed=0, complete=False, added=0, duplicates=0)`: Everything one run produced: the computer, each channel's result and the `WindowsEvent` rows. After `store_events`, `added` and `duplicates` say how many rows were new.
+- function `read_output(lines, source='collector output')`: Read the script's JSON lines into a :class:`CollectResult`. Raises unless the output is complete.
+- function `read_output_file(path)`: Read a file the script wrote (`collect_windows.ps1 ... > events.jsonl`).
+- function `run_collector(command, timeout=300.0)`: Run the collector and read its output as it arrives. The process is stopped once `timeout` seconds pass; standard input is closed, so it can never wait for a person.
+- function `event_to_row(xml, channel='', level_name='')`: One event's XML (as `Get-WinEvent` gives it) as a `WindowsEvent` row.
+
+  `EventData` holds the named data fields as text. XML that can't be read (or that declares a DOCTYPE
+  or entities, which event XML never does) is kept whole in `RawEventData` with `EventData` empty.
+- function `store_events(store, result)`: Add the result's rows to `store`'s `WindowsEvent` table (created on first use). An event already stored (same computer, channel and record ID) is skipped, so collecting an overlapping window twice is safe. Sets `added` and `duplicates` on the result and returns it.
+- function `collect_windows(store, channels, since='1d', *, max_events=5000, event_ids=(), timeout=300.0, powershell=None, raise_on_channel_error=False)`: Read Windows event log channels on this computer into `store` as `WindowsEvent` rows.
+
+  `since` is `"12h"`-style or an ISO 8601 time (or a datetime). Every value is checked before anything
+  runs. Channels that couldn't be read are listed in `result.failed` (or raise
+  :class:`ChannelReadError` with `raise_on_channel_error=True`, after the others are stored).
+- function `raise_for_channels(result)`: Raise :class:`ChannelReadError` if any channel in `result` couldn't be read.
+
+### `cindertrace.errors`
+
+- class `CollectError(message='', *, hint=None, code=None, query=None, **details)`: Collecting logs from a computer failed. `collector` names the collector (`"windows"`); nothing was stored unless the message says so. Details never carry event contents.
+- class `CollectorUnavailableError(message='', *, hint=None, code=None, query=None, **details)`: The collector can't run here: the wrong operating system, or PowerShell or the script is missing.
+- class `CollectorBlockedError(message='', *, hint=None, code=None, query=None, **details)`: Windows refused to run the collector script, usually because of the PowerShell execution policy. cindertrace never bypasses that policy.
+- class `CollectTimeoutError(message='', *, hint=None, code=None, query=None, **details)`: The collector ran past its time limit and was stopped; nothing from that run was stored.
+- class `CollectorOutputError(message='', *, hint=None, code=None, query=None, **details)`: The collector's output was cut short or isn't in the expected format; nothing was stored.
+- class `ChannelReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more channels couldn't be read (not found, access denied, turned off). Events from the other channels were stored. `channels` maps each failed channel to its status.
+
+### `cindertrace.schema`
+
+- function `windows_registry()`: Registry of the Windows event tables (`WindowsEvent`).
+
+### `cindertrace.schema.windows`
+
+- class `WindowsEvent(name=None)`: Windows event log records: one row per event, with the event's data fields in `EventData`.
+
 ## Appendix A: what the lab engine runs
 
 The lab engine runs queries locally with Kusto's rules. It runs these functions; any other

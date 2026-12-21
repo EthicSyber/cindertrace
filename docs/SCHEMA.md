@@ -1005,3 +1005,34 @@ Safe Links clicks from email, Teams and Office apps.
 | `IsClickedThrough` | bool |
 | `UrlChain` | string |
 | `ReportId` | string |
+
+# Windows event tables
+
+Filled by `cindertrace collect windows` (see [COLLECT.md](COLLECT.md)), in the shape of the same table
+in a Sentinel workspace. Import with `from cindertrace.schema.windows import WindowsEvent`.
+
+## WindowsEvent
+
+Windows event log records, one row per event, with the event's data in EventData.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `TimeGenerated` | datetime | When the event was created on the computer (UTC). |
+| `Computer` | string | The computer that logged the event. |
+| `Channel` | string | The channel the event was logged to, such as Security or System. |
+| `Provider` | string | The provider that logged the event. |
+| `EventID` | int | The provider's identifier for the event. |
+| `Version` | int | The version of the event's definition. |
+| `EventLevel` | int | The severity level: 1 critical, 2 error, 3 warning, 4 information, 5 verbose. |
+| `EventLevelName` | string | The level as Windows names it. |
+| `Task` | int | The task defined in the event. |
+| `Opcode` | string | The opcode defined in the event. |
+| `Keywords` | string | The keywords bitmask, as hexadecimal text. |
+| `EventRecordId` | string | The record number the channel gave the event. |
+| `Correlation` | string | The activity ID that groups related events, when the event has one. |
+| `SystemProcessId` | int | The process that logged the event. |
+| `SystemThreadId` | int | The thread that logged the event. |
+| `SystemUserId` | string | The security ID of the account the event is about, when it has one. |
+| `EventData` | dynamic | The event's data fields by name (EventData.TargetUserName), all as text. |
+| `RawEventData` | string | The event's XML when it couldn't be read into EventData; empty otherwise. |
+| `Type` | string | The table name, WindowsEvent. |

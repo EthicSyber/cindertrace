@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Collection: `cindertrace collect windows --channel ... --since ...` reads event log channels on the
+  Windows computer it runs on into a `WindowsEvent` table in a local lab store (`collected.db` by
+  default), in the shape of the Sentinel table, so the same pipe-style hunts run over it. Nothing is
+  installed and the collector only reads: it runs the bundled `collect_windows.ps1` (strict mode,
+  arguments checked on both sides) without a shell, with a time limit, and without touching the
+  execution policy. Output is checked line by line and a cut-short run stores nothing. Duplicate events
+  are skipped; channels that can't be read are reported after the rest are stored. `--from-file` stores
+  output from running the script by hand, `--dry-run` prints the command. New errors under
+  `CollectError`: `CollectorUnavailableError`, `CollectorBlockedError`, `CollectTimeoutError`,
+  `CollectorOutputError`, `ChannelReadError`. Example hunts in `examples/windows_hunts.py`; how it works
+  in `docs/COLLECT.md`.
+
 - Errors: every exception is now a `CinderException`, with `message`, `hint`, `code`, `query`,
   `details` and `to_dict()`. New engine errors replace the plain `EngineError` messages:
   `PermissionDeniedError` (401/403), `QueryRejectedError` (with `line`, `position` and a `^` under

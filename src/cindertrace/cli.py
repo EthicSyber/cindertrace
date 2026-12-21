@@ -9,6 +9,7 @@
     cindertrace schema gen tenant.json -o tenant_tables.py
     cindertrace --env-file .env.work run bruteforce --engine defender
     cindertrace env check .env.work
+    cindertrace collect windows --channel Security --channel System --since 1d --sqlite collected.db
 """
 from __future__ import annotations
 
@@ -176,6 +177,65 @@ def _adx(args: argparse.Namespace) -> int:
     return 0
 
 
+def _collect(args: argparse.Namespace) -> int:
+    """`collect windows`: check the request, run the collector (or read --from-file), store, report."""
+    from .collect import windows as cw
+
+    if args.from_file:
+        if args.channel or args.event_id or args.dry_run:
+            raise SystemExit("--from-file stores a file as it is; leave out --channel, --event-id and --dry-run")
+        result = cw.read_output_file(args.from_file)
+    else:
+        request = cw.CollectRequest(tuple(args.channel), cw.parse_since(args.since), args.max_events,
+                                    tuple(args.event_id))
+        script = str(cw.SCRIPT)
+        if args.dry_run:
+            powershell = args.powershell or r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+            command = cw.build_command(request, powershell, script)
+            Terminal.write("Would run (no shell; each item is one argument):", dim=True)
+            for part in command:
+                Terminal.write(f"  {part}")
+            Terminal.write(f"Reading events created since {request.start_text} (UTC), at most "
+                           f"{request.max_events} per channel. Nothing was run.", dim=True)
+            return 0
+        command = cw.build_command(request, cw.find_powershell(args.powershell), script)
+        Terminal.write(f"Reading {', '.join(request.channels)} since {request.start_text} (UTC)...",
+                       dim=True, file=sys.stderr)
+        result = cw.run_collector(command, args.timeout)
+
+    if args.save:
+        import pathlib as _pl
+
+        from .lab import LabStore
+
+        folder = _pl.Path(args.save)
+        store = LabStore.load(folder) if (folder / "manifest.json").exists() else LabStore()
+        target = str(folder)
+    else:
+        from .lab import SqliteStore
+
+        target = args.sqlite or "collected.db"
+        store = SqliteStore(target)
+    try:
+        if store.now is not None:
+            Terminal.write(f"Note: {target} has a fixed clock ({store.now:%Y-%m-%d %H:%M} UTC) from fake lab data, "
+                           "so ago() won't match these events. A separate file is clearer.",
+                           color="Yellow", file=sys.stderr)
+        cw.store_events(store, result)
+        if args.save:
+            store.save(target)
+    finally:
+        if hasattr(store, "close"):
+            store.close()
+    for line in result.summary().splitlines():
+        Terminal.write(line)
+    Terminal.write(f"Stored in {target} (table WindowsEvent). Query it with, for example:\n"
+                   f"  cindertrace lab examples/windows_hunts.py:failed_logons {'--load' if args.save else '--sqlite'} {target}",
+                   color="Green")
+    cw.raise_for_channels(result)
+    return 0
+
+
 def _add_auth_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--tenant-id", help="directory (tenant) ID (default $CINDERTRACE_TENANT_ID)")
     sp.add_argument("--client-id", help="app registration's client ID (default $CINDERTRACE_CLIENT_ID)")
@@ -275,6 +335,31 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"],
                             help="plant an attack scenario")
             sp.add_argument("--tables", nargs="*", help="only these tables")
+
+    s_collect = sub.add_parser("collect", help="read host logs on demand into a local lab store")
+    collect_sub = s_collect.add_subparsers(dest="collect_cmd", required=True)
+    s_win = collect_sub.add_parser("windows", help="read this computer's Windows event logs into WindowsEvent")
+    s_win.add_argument("--channel", action="append", default=[], metavar="NAME",
+                       help="a channel to read, such as Security, System or Microsoft-Windows-Sysmon/Operational "
+                            "(repeat for more, up to 16)")
+    s_win.add_argument("--since", default="1d",
+                       help="how far back: 30m, 12h, 7d, 1d12h, or an ISO 8601 time (default 1d)")
+    s_win.add_argument("--event-id", action="append", type=int, default=[], metavar="ID",
+                       help="only this event ID (repeat for more, up to 20)")
+    s_win.add_argument("--max-events", type=int, default=5000,
+                       help="the most events per channel, newest first (default 5000, at most 200000)")
+    s_win.add_argument("--timeout", type=float, default=300,
+                       help="stop the collector after this many seconds; nothing is stored then (default 300)")
+    where = s_win.add_mutually_exclusive_group()
+    where.add_argument("--sqlite", default=None, metavar="FILE",
+                       help="the SQLite lab database to add the events to (default collected.db)")
+    where.add_argument("--save", metavar="DIR", help="a lab folder to add the events to instead")
+    s_win.add_argument("--from-file", metavar="FILE",
+                       help="store a file the collector script wrote, instead of running it")
+    s_win.add_argument("--powershell", metavar="PATH",
+                       help="full path of the PowerShell to use (default: Windows PowerShell under %%SystemRoot%%)")
+    s_win.add_argument("--dry-run", action="store_true",
+                       help="check the arguments and print the command that would run; read nothing")
 
     s_csv = sub.add_parser("csv", help="preview how a CSV maps onto a table")
     s_csv.add_argument("table", help="table name, e.g. DeviceLogonEvents")
@@ -393,6 +478,9 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "adx":
         return _adx(args)
+
+    if args.cmd == "collect":
+        return _collect(args)
 
     if args.cmd == "csv":
         from .lab.csvmap import CsvMapping
