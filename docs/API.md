@@ -1362,6 +1362,13 @@ Repeated failed network logons against one server account from one IP, then a su
 Someone signs in to a mailbox from an unfamiliar IP, reads mail, and adds an inbox rule with a very
 short name that hides replies. A second, Outlook-style rule follows from the same IP.
 
+### `plant_password_spray(store, *, seed=77, at=None, accounts=12, source_ip='192.0.2.66', forward_to='archive@mail-fabrikarn.com')`
+<sub>`cindertrace.lab.scenarios`</sub>
+
+One IP address tries a common password against many Entra accounts. One password is right but
+MFA stops it; another account lets it in, and its mailbox is then set to forward everything to an outside
+address.
+
 ### Fake data
 
 ### class `Universe(rng, n_users=24, n_devices=18)`
@@ -1600,6 +1607,14 @@ Sign-ins for a user blocked by Conditional Access (error 53003), with the policy
 - **MITRE ATT&CK:** T1078
 - **Tags:** identity, entra
 
+#### `device_timeline`
+
+What happened on a device: programs, files, connections and logons in one list, newest first.
+
+- **Parameters:** `devices`, `around` *(optional)*, `window` *(optional)*, `lookback` *(optional)*, `limit` *(optional)*
+- **Tables:** `DeviceProcessEvents`, `DeviceFileEvents`, `DeviceNetworkEvents`, `DeviceLogonEvents`
+- **Tags:** endpoint, lookup
+
 #### `emails_by_internet_message_id`
 
 Recipients and attachments for one InternetMessageId (the header Message-ID).
@@ -1685,6 +1700,15 @@ Accounts with an unusual number of logons on one device within a time bucket.
 - **Tables:** `DeviceLogonEvents`
 - **Tags:** identity, anomaly
 
+#### `logon_triage`
+
+Failed device logons per account: how many, how fast, from where, and whether one got in afterwards.
+
+- **Parameters:** `accounts` *(optional)*, `min_failures` *(optional)*, `lookback` *(optional)*
+- **Tables:** `DeviceLogonEvents`
+- **MITRE ATT&CK:** T1110
+- **Tags:** identity, bruteforce
+
 #### `logons_after_malware_email`
 
 Users who logged on to a device within ``window`` of receiving a malware email.
@@ -1693,6 +1717,15 @@ Users who logged on to a device within ``window`` of receiving a malware email.
 - **Tables:** `EmailEvents`, `DeviceLogonEvents`
 - **MITRE ATT&CK:** T1566, T1078
 - **Tags:** identity, email
+
+#### `mail_forwarding`
+
+Mailboxes set to send their mail elsewhere, by an inbox rule or a mailbox setting.
+
+- **Parameters:** `lookback` *(optional)*
+- **Tables:** `CloudAppEvents`
+- **MITRE ATT&CK:** T1114.003
+- **Tags:** email, mailbox, cloud
 
 #### `mailbox_activity`
 
@@ -1712,6 +1745,15 @@ Follow attachment hashes from delivery to disk to execution.
 - **MITRE ATT&CK:** T1566.001
 - **Tags:** email, ioc
 
+#### `many_countries`
+
+Users who signed in successfully from several countries within one ``window`` of time.
+
+- **Parameters:** `min_countries` *(optional)*, `window` *(optional)*, `lookback` *(optional)*
+- **Tables:** `EntraIdSignInEvents`
+- **MITRE ATT&CK:** T1078.004
+- **Tags:** identity, entra, anomaly
+
 #### `office_spawning_shell`
 
 Office apps launching shells or LOLBins: the classic macro-document follow-through.
@@ -1720,6 +1762,15 @@ Office apps launching shells or LOLBins: the classic macro-document follow-throu
 - **Tables:** `DeviceProcessEvents`
 - **MITRE ATT&CK:** T1204.002, T1059
 - **Tags:** endpoint, process
+
+#### `password_spray`
+
+One IP address failing to log on to many accounts, on devices or in Entra ID, and which accounts let it in.
+
+- **Parameters:** `min_accounts` *(optional)*, `lookback` *(optional)*
+- **Tables:** `DeviceLogonEvents`, `EntraIdSignInEvents`
+- **MITRE ATT&CK:** T1110.003
+- **Tags:** identity, entra, bruteforce
 
 #### `sender_campaign_summary`
 
@@ -1756,6 +1807,24 @@ Everyone who was sent an attachment or had the file on a device, one row per per
 - **Tables:** `EmailAttachmentInfo`, `EmailEvents`, `DeviceFileEvents`
 - **MITRE ATT&CK:** T1566.001
 - **Tags:** email, endpoint, file
+
+#### `who_ran`
+
+Everyone who ran a program, one row per person and device.
+
+- **Parameters:** `program`, `command` *(optional)*, `lookback` *(optional)*
+- **Tables:** `DeviceProcessEvents`
+- **MITRE ATT&CK:** T1204.002
+- **Tags:** endpoint, process, ioc
+
+#### `who_visited`
+
+Everyone whose device connected to a site or IP address, or who clicked a link to it, one row per person.
+
+- **Parameters:** `sites`, `lookback` *(optional)*
+- **Tables:** `DeviceNetworkEvents`, `UrlClickEvents`
+- **MITRE ATT&CK:** T1204.001, T1071.001
+- **Tags:** endpoint, email, network, ioc
 
 ## 15. Types, literals and errors
 

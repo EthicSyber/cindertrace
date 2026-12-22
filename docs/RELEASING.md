@@ -89,7 +89,9 @@ only work once the repository is public, which is why step 2 comes first.
 ## 5. Release
 
 1. Make sure `CHANGELOG.md` describes the release, and that the version in `pyproject.toml` and
-   `src/cindertrace/__init__.py` is the one you want (a test fails if they differ).
+   `src/cindertrace/__init__.py` is the one you want (a test fails if they differ). Then run
+   `python scripts/doc_headers.py` so the README's PyPI badge shows the new version (CI fails until
+   it does), and commit.
 2. Tag and push:
 
    ```bash

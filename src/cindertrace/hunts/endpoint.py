@@ -1,9 +1,14 @@
 """Endpoint hunts (Defender for Endpoint tables)."""
 from __future__ import annotations
 
-from .. import F, col, project, sort, summarize, where
+from typing import Any, Iterable
+
+from .. import F, col, extend, project, sort, summarize, take, union, where
 from ..query import Query
-from ..schema.defender import DeviceFileEvents, DeviceProcessEvents
+from ..schema.defender import (
+    DeviceFileEvents, DeviceLogonEvents, DeviceNetworkEvents, DeviceProcessEvents,
+)
+from ._match import any_of, filled_set, first_filled, split_hashes, texts
 from ._registry import hunt
 
 OFFICE = ["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe", "onenote.exe", "mspub.exe", "visio.exe"]
@@ -73,3 +78,63 @@ def encoded_powershell(lookback: str = "7d") -> Query:
                            devices=F.make_set(PE.DeviceName),
                            by=[col("Payload"), PE.InitiatingProcessFileName])
                | sort(col("Executions")))
+
+
+@hunt(tables=["DeviceProcessEvents"], mitre=["T1204.002"], tags=["endpoint", "process", "ioc"],
+      takes=("program", "sha256"))
+def who_ran(program: Iterable[str] | str, command: str = "", lookback: str = "30d") -> Query:
+    """Everyone who ran a program, one row per person and device.
+
+    ``program`` is a file name or a SHA256 (or a list). A renamed copy is found too when its version
+    details still hold the original name. ``command`` keeps only runs whose command line contains that text.
+    """
+    hashes, names = split_hashes(texts(program, "a program's file name or a SHA256"))
+    PE = DeviceProcessEvents
+    tests = [PE.SHA256.in_ci(hashes)] if hashes else []
+    if names:
+        tests += [PE.FileName.in_ci(names), PE.ProcessVersionInfoOriginalFileName.in_ci(names)]
+    conditions = [any_of(tests)] + ([PE.ProcessCommandLine.contains(command)] if command else [])
+    return (PE | where(PE.Timestamp > F.ago(lookback), *conditions)
+               | summarize(runs=F.count(), first_seen=F.min(PE.Timestamp), last_seen=F.max(PE.Timestamp),
+                           file_names=filled_set(PE.FileName), commands=filled_set(PE.ProcessCommandLine, 10),
+                           parents=filled_set(PE.InitiatingProcessFileName), hashes=filled_set(PE.SHA256),
+                           by=[F.tolower(first_filled(PE.AccountUpn, PE.AccountName)).alias("Person"), PE.DeviceName])
+               | sort(col("FirstSeen").asc()))
+
+
+@hunt(tables=["DeviceProcessEvents", "DeviceFileEvents", "DeviceNetworkEvents", "DeviceLogonEvents"],
+      tags=["endpoint", "lookup"], takes=("devices", "device"))
+def device_timeline(devices: Iterable[str] | str, around: str = "", window: str = "1h", lookback: str = "1d",
+                    limit: int = 1000) -> Query:
+    """What happened on a device: programs, files, connections and logons in one list, newest first.
+
+    ``devices`` is a full device name or just its first part (``ws-1296``). ``around`` is a UTC time, such as
+    ``2026-05-31T09:14Z``, to see only ``window`` either side of it; without it, the last ``lookback``.
+    Only the newest ``limit`` events are returned.
+    """
+    wanted = texts(devices, "a device name")
+    PE, FE, N, L = DeviceProcessEvents, DeviceFileEvents, DeviceNetworkEvents, DeviceLogonEvents
+
+    def chosen(table: Any) -> list[Any]:
+        if around:
+            middle = F.datetime(around)
+            when = table.Timestamp.between(middle - F.timespan(window), middle + F.timespan(window))
+        else:
+            when = table.Timestamp > F.ago(lookback)
+        return [when, any_of([table.DeviceName.in_ci(wanted)]
+                             + [table.DeviceName.startswith(w + ".") for w in wanted if "." not in w])]
+
+    def leg(table: Any, kind: str, account: Any, what: Any, detail: Any) -> Query:
+        return (table | where(*chosen(table))
+                      | project(table.Timestamp, table.DeviceName, table.ActionType, account.alias("AccountName"),
+                                what.alias("What"), detail.alias("Detail"))
+                      | extend(kind=kind))
+
+    return (union(leg(PE, "process", PE.AccountName, PE.FileName, PE.ProcessCommandLine),
+                  leg(FE, "file", FE.InitiatingProcessAccountName, FE.FileName, FE.FolderPath),
+                  leg(N, "network", N.InitiatingProcessAccountName, first_filled(N.RemoteUrl, N.RemoteIP),
+                      F.strcat(N.RemoteIP, ":", F.tostring(N.RemotePort), " by ", N.InitiatingProcessFileName)),
+                  leg(L, "logon", L.AccountName, L.LogonType, first_filled(L.RemoteIP, L.RemoteDeviceName)))
+            | project(col("Timestamp"), col("DeviceName"), col("Kind"), col("ActionType"), col("AccountName"),
+                      col("What"), col("Detail"))
+            | sort(col("Timestamp")) | take(int(limit)))

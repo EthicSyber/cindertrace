@@ -134,7 +134,7 @@ clock is fixed at 2026-06-01 12:00 UTC, so with the same `--seed` every run give
 rows and `ago()` means the same thing. `--save`/`--load` keep a lab between runs.
 
 ```
-cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce,inbox_rule}] [--save SAVE] [--load LOAD] [--sqlite SQLITE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--pivot HUNT] [--pivots] [--check CHECK] [--env-file PATH] target
+cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce,inbox_rule,password_spray}] [--save SAVE] [--load LOAD] [--sqlite SQLITE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--list] [--pivot HUNT] [--pivots] [--check CHECK] [--env-file PATH] target
 ```
 
 | Option | Meaning |
@@ -144,7 +144,7 @@ cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--sce
 | `--rows ROWS` | fake rows per table (default 300) |
 | `--seed SEED` | random seed; the same seed gives the same data (default 7) |
 | `--days DAYS` | spread the fake events over this many days (default 7) |
-| `--scenario {phishing,bruteforce,inbox_rule}` | plant an attack scenario (repeatable) |
+| `--scenario {phishing,bruteforce,inbox_rule,password_spray}` | plant an attack scenario (repeatable) |
 | `--save SAVE` | write the generated lab to a folder |
 | `--load LOAD` | use a lab folder saved earlier instead of generating |
 | `--sqlite SQLITE` | use (or create and fill) a SQLite lab database |
@@ -152,6 +152,7 @@ cindertrace lab [-h] [-p PARAM] [--rows ROWS] [--seed SEED] [--days DAYS] [--sce
 | `--json JSON` | also write the results (with column types) to this JSON file |
 | `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
 | `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
+| `--list` | show each result as a list, one field per line with nothing cut off, instead of a table |
 | `--pivot HUNT` | then run this hunt on the values found (repeat to go further; -p lookback applies to each) (repeatable) |
 | `--pivots` | also list the hunts the result can lead to |
 | `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
@@ -168,6 +169,7 @@ cindertrace lab bruteforce --sqlite lab.db --scenario bruteforce --csv out.csv
 cindertrace lab malicious_hash_spread -p 'hashes=["..."]' --check SHA256=<sha256>
 cindertrace lab short_inbox_rules --scenario inbox_rule --pivots
 cindertrace lab short_inbox_rules --scenario inbox_rule --pivot accounts_from_ip --pivot sign_ins_by_user
+cindertrace lab password_spray --scenario password_spray --list
 ```
 
 ### `cindertrace run`
@@ -178,7 +180,7 @@ Runs the query on a real service and shows the results. Query engines are read-o
 commands are refused before anything is sent.
 
 ```
-cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan TIMESPAN] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--workspace WORKSPACE] [--cluster CLUSTER] [--database DATABASE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--pivot HUNT] [--pivots] [--check CHECK] [--env-file PATH] target
+cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan TIMESPAN] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--workspace WORKSPACE] [--cluster CLUSTER] [--database DATABASE] [--csv CSV] [--json JSON] [--max-rows MAX_ROWS] [--max-width MAX_WIDTH] [--list] [--pivot HUNT] [--pivots] [--check CHECK] [--env-file PATH] target
 ```
 
 | Option | Meaning |
@@ -197,6 +199,7 @@ cindertrace run [-h] [-p PARAM] [--engine {defender,sentinel,adx}] [--timespan T
 | `--json JSON` | also write the results (with column types) to this JSON file |
 | `--max-rows MAX_ROWS` | rows to show in the terminal (default 25) |
 | `--max-width MAX_WIDTH` | characters per column before cutting off (default 40) |
+| `--list` | show each result as a list, one field per line with nothing cut off, instead of a table |
 | `--pivot HUNT` | then run this hunt on the values found (repeat to go further; -p lookback applies to each) (repeatable) |
 | `--pivots` | also list the hunts the result can lead to |
 | `--check CHECK` | COLUMN=v1,v2 : report which values appear in COLUMN |
@@ -338,7 +341,7 @@ uploads it as real tables in your test database, inside a `cindertrace` folder. 
 replaces earlier uploads, and refuses to touch tables outside that folder.
 
 ```
-cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce,inbox_rule}] [--tables [TABLES ...]] [--env-file PATH]
+cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-id TENANT_ID] [--client-id CLIENT_ID] [--device] [--rows ROWS] [--seed SEED] [--days DAYS] [--scenario {phishing,bruteforce,inbox_rule,password_spray}] [--tables [TABLES ...]] [--env-file PATH]
 ```
 
 | Option | Meaning |
@@ -351,7 +354,7 @@ cindertrace adx upload [-h] [--cluster CLUSTER] [--database DATABASE] [--tenant-
 | `--rows ROWS` | fake rows per table (default 1000) |
 | `--seed SEED` | random seed (default 7) |
 | `--days DAYS` | spread the events over the last N days (default 5) |
-| `--scenario {phishing,bruteforce,inbox_rule}` | plant an attack scenario (repeatable) |
+| `--scenario {phishing,bruteforce,inbox_rule,password_spray}` | plant an attack scenario (repeatable) |
 | `--tables TABLES` | only these tables |
 | `--env-file PATH` | load settings from this file first; variables already set win (default $CINDERTRACE_ENV_FILE) |
 

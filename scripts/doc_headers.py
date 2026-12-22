@@ -1,4 +1,4 @@
-"""The blue-fire header and footer on every Markdown doc, as GitHub shows them.
+"""The blue-fire header and footer on every Markdown doc, and the README's badges, as GitHub shows them.
 
     python scripts/doc_headers.py            # write the header images and update the docs
     python scripts/doc_headers.py --check    # fail if a doc or image is out of date
@@ -12,6 +12,11 @@ and the website build leaves them out (the site has its own header).
 The flame mark is embedded in each SVG (from docs/images/headers/mark.b64, a small copy of
 docs/images/mark.png), because GitHub shows SVGs as images and an image can't load another file. make_reference.py calls header() and footer() for the generated API, CLI and SCHEMA
 pages, so regenerating them keeps the theme.
+
+The README keeps its banner and gets a row of badges under it: the PyPI version and Python range
+(read from pyproject.toml, so CI fails if a release forgets to regenerate them), no dependencies, the
+licence and the website, drawn in the site's colours, then GitHub's own live badges for the tests and
+the website deployment.
 """
 
 from __future__ import annotations
@@ -161,9 +166,91 @@ def images() -> dict[Path, str]:
     return files
 
 
+# ---- README badges ----
+
+BADGES = DOCS / "images" / "badges"
+BADGES_START, BADGES_END = "<!-- cindertrace:badges -->", "<!-- /cindertrace:badges -->"
+MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+
+
+def project_facts() -> dict[str, str]:
+    """Version and Python range from pyproject.toml, so the badges can't drift from a release."""
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    version = re.search(r'^version\s*=\s*"([^"]+)"', text, re.M).group(1)
+    pythons = sorted({tuple(map(int, v.split("."))) for v in
+                      re.findall(r'"Programming Language :: Python :: (3\.\d+)"', text)})
+    lo, hi = pythons[0], pythons[-1]
+    return {"version": version, "python": f"{lo[0]}.{lo[1]} – {hi[0]}.{hi[1]}"}
+
+
+def badge_svg(label: str, value: str, glow: bool = False) -> str:
+    """One badge in the site's colours: the label in steel blue, the value in the flame gradient."""
+    cw = 7.2  # width of a character at 12px in the monospace stack, near enough for every platform
+    lw = round(len(label) * cw * 0.92 + 22)
+    vw = round(len(value) * cw + 22)
+    w = lw + vw
+    ring = '<circle cx="11" cy="14" r="3" fill="#3fd2ff"/><circle cx="11" cy="14" r="6" fill="#3fd2ff" opacity="0.25"/>' \
+        if glow else ""
+    pad = 10 if glow else 0
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" width="{w + pad}" height="28" viewBox="0 0 {w + pad} 28" role="img" aria-label="{label}: {value}">
+  <title>{label}: {value}</title>
+  <defs>
+    <linearGradient id="f" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#5fb4ff"/><stop offset="0.55" stop-color="#3fd2ff"/><stop offset="1" stop-color="#b8f1ff"/>
+    </linearGradient>
+    <clipPath id="c"><rect width="{w + pad}" height="28" rx="7"/></clipPath>
+  </defs>
+  <g clip-path="url(#c)">
+    <rect width="{w + pad}" height="28" fill="#060c19"/>
+    <rect x="{lw + pad}" width="{vw}" height="28" fill="#0c1a33"/>
+    <rect x="{lw + pad}" y="26" width="{vw}" height="2" fill="url(#f)" opacity="0.9"/>
+  </g>
+  <rect x="0.5" y="0.5" width="{w + pad - 1}" height="27" rx="6.5" fill="none" stroke="#3fd2ff" stroke-opacity="0.35"/>
+  {ring}
+  <text x="{pad + 11}" y="18" font-family="{MONO}" font-size="11" font-weight="600" letter-spacing="0.6" fill="#8ea6c9">{label.upper()}</text>
+  <text x="{lw + pad + 11}" y="18" font-family="{MONO}" font-size="12" font-weight="700" fill="url(#f)">{value}</text>
+</svg>
+"""
+
+
+def badges() -> tuple[dict[Path, str], str]:
+    """The badge images, and the README block that shows them (with GitHub's live workflow badges)."""
+    facts = project_facts()
+    made = [  # (file, label, value, link, glow)
+        ("pypi", "PyPI", f"v{facts['version']}", "https://pypi.org/project/cindertrace/", True),
+        ("python", "Python", facts["python"], "https://pypi.org/project/cindertrace/", False),
+        ("dependencies", "dependencies", "none", "#what-it-gives-you", False),
+        ("licence", "licence", "MIT", "LICENSE", False),
+        ("website", "website", "docs + lab", SITE, False),
+    ]
+    files = {BADGES / f"{name}.svg": badge_svg(label, value, glow) for name, label, value, _, glow in made}
+    cells = [f'  <a href="{link}"><img alt="{label}: {value}" src="docs/images/badges/{name}.svg" height="28"></a>'
+             for name, label, value, link, _ in made]
+    live = []
+    for workflow, alt in (("ci", "tests"), ("site", "website deployment")):
+        url = f"{REPO}/actions/workflows/{workflow}.yml"
+        live.append(f'  <a href="{url}"><img alt="{alt}" src="{url}/badge.svg?branch=main"></a>')
+    block = (f'{BADGES_START}\n<p align="center">\n' + "\n".join(cells) + "\n</p>\n"
+             '<p align="center">\n' + "\n".join(live) + f"\n</p>\n{BADGES_END}")
+    return files, block
+
+
+def readme_with_badges(text: str, block: str) -> str:
+    """README.md with its badge block replaced, or added right under the banner the first time."""
+    pattern = re.compile(re.escape(BADGES_START) + r".*?" + re.escape(BADGES_END), re.S)
+    if pattern.search(text):
+        return pattern.sub(lambda _: block, text, count=1)
+    banner_end = text.index("</picture>\n</p>\n") + len("</picture>\n</p>\n")
+    return text[:banner_end] + "\n" + block + "\n" + text[banner_end:]
+
+
 def main(argv: list[str]) -> int:
     check = "--check" in argv
     files = images()
+    badge_files, block = badges()
+    files.update(badge_files)
+    readme = ROOT / "README.md"
+    files[readme] = readme_with_badges(readme.read_text(encoding="utf-8"), block)
     for source in PAGES:
         if source in GENERATED:
             continue  # make_reference.py writes these
@@ -177,8 +264,8 @@ def main(argv: list[str]) -> int:
             return 1
         print("Doc headers are up to date.")
         return 0
-    HEADERS.mkdir(parents=True, exist_ok=True)
     for p in stale:
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(files[p], encoding="utf-8")
         print(f"wrote {p.relative_to(ROOT)}")
     return 0

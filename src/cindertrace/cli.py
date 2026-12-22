@@ -69,14 +69,14 @@ def resolve(target: str, params: dict[str, Any]) -> Any:
     return obj
 
 
-SCENARIOS = ["phishing", "bruteforce", "inbox_rule"]
+SCENARIOS = ["phishing", "bruteforce", "inbox_rule", "password_spray"]
 
 
 def _plant(name: str, store: Any) -> Any:
-    from .lab import plant_bruteforce, plant_inbox_rule, plant_phishing_attachment
+    from .lab import plant_bruteforce, plant_inbox_rule, plant_password_spray, plant_phishing_attachment
 
     return {"phishing": plant_phishing_attachment, "bruteforce": plant_bruteforce,
-            "inbox_rule": plant_inbox_rule}[name](store)
+            "inbox_rule": plant_inbox_rule, "password_spray": plant_password_spray}[name](store)
 
 
 def _build_lab(args: argparse.Namespace):
@@ -318,13 +318,17 @@ def _add_auth_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--device", action="store_true", help="sign in with a device code instead of the browser")
 
 
+def _show(rs: Any, args: argparse.Namespace) -> None:
+    rs.show(max_rows=args.max_rows, max_width=args.max_width, vertical=args.list, skip_empty=args.list)
+
+
 def _follow(rs: Any, args: argparse.Namespace, execute: Any) -> Any:
     """Show each result on the way through --pivot and return the last one."""
     from . import hunts
 
     lookback = {k: v for k, v in _parse_params(args.param).items() if k == "lookback"}
     for name in args.pivot:
-        rs.show(max_rows=args.max_rows, max_width=args.max_width)
+        _show(rs, args)
         query = rs.pivot(name, **(lookback if "lookback" in hunts.get(name).params else {}))
         Terminal.write(f"\nPivot: {name}", color="Cyan", bold=True)
         rs = execute(query)
@@ -338,7 +342,7 @@ def _output(rs: Any, args: argparse.Namespace) -> None:
     if getattr(args, "json", None):
         rs.to_json(args.json)
         Terminal.write(f"Wrote {len(rs)} row(s) to {args.json}", dim=True, file=sys.stderr)
-    rs.show(max_rows=args.max_rows, max_width=args.max_width)
+    _show(rs, args)
     if getattr(args, "check", None):
         column, _, values = args.check.partition("=")
         rs.check(column, [v for v in values.split(",") if v]).show()
@@ -371,6 +375,8 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--json", help="also write the results (with column types) to this JSON file")
         sp.add_argument("--max-rows", type=int, default=25, help="rows to show in the terminal (default 25)")
         sp.add_argument("--max-width", type=int, default=40, help="characters per column before cutting off (default 40)")
+        sp.add_argument("--list", action="store_true",
+                        help="show each result as a list, one field per line with nothing cut off, instead of a table")
         sp.add_argument("--pivot", action="append", default=[], metavar="HUNT",
                         help="then run this hunt on the values found (repeat to go further; -p lookback applies to each)")
         sp.add_argument("--pivots", action="store_true", help="also list the hunts the result can lead to")

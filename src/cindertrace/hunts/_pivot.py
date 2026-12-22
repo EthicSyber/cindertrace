@@ -11,9 +11,10 @@ from ._registry import Hunt, catalog, get
 # kind of value -> the result columns that hold it. A hunt says which kind it takes with @hunt(takes=...).
 PIVOT_COLUMNS: dict[str, tuple[str, ...]] = {
     "upn": ("AccountUpn", "Account", "Mailbox", "Person", "RecipientEmailAddress", "Recipients",
-            "InitiatingProcessAccountUpn"),
-    "account_name": ("AccountName", "InitiatingProcessAccountName", "Person"),
-    "ip": ("IPAddress", "RemoteIP", "Sources"),
+            "InitiatingProcessAccountUpn", "SignedIn", "PasswordAccepted"),
+    "account_name": ("AccountName", "InitiatingProcessAccountName", "Person", "SignedIn"),
+    "ip": ("IPAddress", "RemoteIP", "Sources", "RemoteIPs", "Addresses"),
+    "device": ("DeviceName", "Devices", "DevicesWithFile", "DevicesExecuted"),
     "sha256": ("SHA256", "Hashes", "FileHashes"),
     "file_name": ("FileName", "FileNames", "FilesSeen"),
     "sender": ("SenderFromAddress", "Senders"),

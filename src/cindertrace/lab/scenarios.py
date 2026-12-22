@@ -107,6 +107,7 @@ def plant_phishing_attachment(store: Any, *, seed: int = 99, at: _dt.datetime | 
     add("DeviceProcessEvents", [{
         **base, "Timestamp": opened, "ActionType": "ProcessCreated", "FileName": "winword.exe",
         "FolderPath": r"C:\Program Files\Microsoft Office\root\Office16\winword.exe",
+        "AccountUpn": victim["AccountUpn"],
         "ProcessCommandLine": f'"WINWORD.EXE" /n "{folder}\\{file_name}" /o ""',
         "AccountName": victim["AccountName"], "AccountDomain": AD_DOMAIN.lower(),
         "InitiatingProcessFileName": "outlook.exe", "InitiatingProcessAccountName": victim["AccountName"],
@@ -114,6 +115,7 @@ def plant_phishing_attachment(store: Any, *, seed: int = 99, at: _dt.datetime | 
     }, {
         **base, "Timestamp": opened + _dt.timedelta(seconds=31), "ActionType": "ProcessCreated",
         "FileName": "powershell.exe", "FolderPath": r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe",
+        "AccountUpn": victim["AccountUpn"],
         "ProcessCommandLine": f"powershell.exe -nop -w hidden -enc {encoded}",
         "AccountName": victim["AccountName"], "AccountDomain": AD_DOMAIN.lower(),
         "InitiatingProcessFileName": "winword.exe", "InitiatingProcessCommandLine": f'"WINWORD.EXE" /n "{file_name}"',
@@ -124,7 +126,7 @@ def plant_phishing_attachment(store: Any, *, seed: int = 99, at: _dt.datetime | 
         "RemoteIP": c2_ip, "RemotePort": 443, "RemoteUrl": "cdn-update-check.net", "Protocol": "Tcp",
         "LocalIP": "10.1.20.44", "RemoteIPType": "Public", "InitiatingProcessFileName": "powershell.exe",
         "InitiatingProcessCommandLine": f"powershell.exe -nop -w hidden -enc {encoded}",
-        "InitiatingProcessAccountName": victim["AccountName"],
+        "InitiatingProcessAccountName": victim["AccountName"], "InitiatingProcessAccountUpn": victim["AccountUpn"],
     }])
     return Scenario(
         "phishing_attachment",
@@ -204,3 +206,43 @@ def plant_inbox_rule(store: Any, *, seed: int = 42, at: _dt.datetime | None = No
     return Scenario("inbox_rule", f"Inbox rules {rule_name!r} and {second_name!r} added to {upn} from {source_ip}.",
                     iocs={"source_ip": source_ip, "rule_names": [rule_name, second_name]},
                     victims={"upn": upn, "user": victim["AccountName"]}, rows=planted)
+
+
+def plant_password_spray(store: Any, *, seed: int = 77, at: _dt.datetime | None = None, accounts: int = 12,
+                         source_ip: str = "192.0.2.66", forward_to: str = "archive@mail-fabrikarn.com") -> Scenario:
+    """One IP address tries a common password against many Entra accounts. One password is right but
+    MFA stops it; another account lets it in, and its mailbox is then set to forward everything to an outside
+    address."""
+    rng = random.Random(seed)
+    start = at or (store.now - _dt.timedelta(hours=9))
+    people = list({r["AccountUpn"]: r for r in store.rows("IdentityInfo")
+                   if not str(r.get("AccountName", "")).startswith("svc")}.values())
+    if len(people) < accounts:
+        raise ValueError(f"The lab has {len(people)} users, fewer than the {accounts} accounts to try")
+    targets = rng.sample(people, accounts)
+    victim = targets[-1]
+    upn = victim["AccountUpn"]
+
+    def sign_in(seconds: int, who: dict[str, Any], error: int) -> dict[str, Any]:
+        return {"Timestamp": start + _dt.timedelta(seconds=seconds), "AccountUpn": who["AccountUpn"],
+                "AccountObjectId": who.get("AccountObjectId"), "Application": "Office 365 Exchange Online",
+                "IPAddress": source_ip, "Country": "RO", "City": "Bucharest", "ErrorCode": error}
+
+    rows = {"EntraIdSignInEvents": [*(sign_in(i * 40, who, 50126) for i, who in enumerate(targets)),
+                                    sign_in(accounts * 40, targets[0], 50076),
+                                    sign_in(accounts * 40 + 1800, victim, 0)],
+            "CloudAppEvents": [{
+                "Timestamp": start + _dt.timedelta(seconds=accounts * 40 + 2100), "ActionType": "Set-Mailbox",
+                "Application": "Microsoft Exchange Online", "AccountObjectId": victim.get("AccountObjectId"),
+                "AccountId": victim.get("AccountObjectId"), "IPAddress": source_ip, "CountryCode": "RO",
+                "RawEventData": {"Operation": "Set-Mailbox", "UserId": upn, "Workload": "Exchange", "Parameters": [
+                    {"Name": "Identity", "Value": upn}, {"Name": "ForwardingSmtpAddress", "Value": f"smtp:{forward_to}"},
+                    {"Name": "DeliverToMailboxAndForward", "Value": "True"}]}}]}
+    planted = {}
+    for table, new in rows.items():
+        if table not in store:
+            store.add_table(table)
+        planted[table] = store.insert(table, new)
+    return Scenario("password_spray", f"{source_ip} tried {accounts} accounts; {upn} let it in and now forwards mail out.",
+                    iocs={"source_ip": source_ip, "forward_to": forward_to},
+                    victims={"upn": upn, "password_known": targets[0]["AccountUpn"], "user": victim["AccountName"]}, rows=planted)

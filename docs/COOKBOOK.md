@@ -176,6 +176,7 @@ rs.check("SHA256", [phish.iocs["sha256"]]).show()
 
 ```python
 rs.show()                                   # boxed, colored table (NO_COLOR respected)
+rs.show(vertical=True, skip_empty=True)     # one field per line, nothing cut off (--list on the command line)
 rs.check("RemoteIP", iocs)                  # hits and misses
 rs.compare(yesterday, key="DeviceName")     # added / removed / changed
 rs.assert_matches([{...}])                  # for unit-testing your hunts
@@ -204,7 +205,7 @@ dot.pivot("accounts_from_ip", lookback="14d").run(engine).show()
 ```
 
 - **`rs.pivot(...)` returns a Query,** so you can print its KQL, add steps to it, or run it on another engine.
-- **Values are found by column name:** users, IP addresses, hashes, file names and senders. For a column
+- **Values are found by column name:** users, IP addresses, devices, hashes, file names and senders. For a column
   of your own, name it: `rs.pivot("sign_ins_by_user", column="Owner")`.
 - **Nothing is dropped silently.** A hunt that takes one value refuses several, an empty result says there
   is nothing to follow, and more than 500 values asks you to narrow first.
@@ -216,7 +217,24 @@ dot.pivot("accounts_from_ip", lookback="14d").run(engine).show()
 
 - **Your own hunts** become somewhere to pivot to with `@hunt(..., takes=("users", "upn"))`.
 
-What the two starting hunts read:
+Some questions to start from, and where they lead:
+
+| Question | Start with | Then |
+|---|---|---|
+| Who had this attachment? | `who_had_attachment` | `inbox_rules`, `file_execution`, `device_timeline` |
+| Who went to this site? | `who_visited` | `device_timeline`, `accounts_from_ip` |
+| Who ran this program? | `who_ran` | `device_timeline`, `malicious_hash_spread` |
+| Did anyone add a hidden inbox rule? | `short_inbox_rules` | `accounts_from_ip`, `mailbox_activity` |
+| Is anyone's mail going elsewhere? | `mail_forwarding` | `accounts_from_ip`, `sign_ins_by_user` |
+| Is someone guessing passwords? | `password_spray`, `logon_triage` | `sign_ins_by_user`, `device_timeline` |
+
+Around one moment on a device, once you know the time:
+
+```bash
+cindertrace lab device_timeline -p devices=ws-1296 -p around=2026-05-31T09:14Z -p window=10m --scenario phishing
+```
+
+What the attachment and inbox rule hunts read:
 
 | Hunt | Tables | Without them |
 |---|---|---|

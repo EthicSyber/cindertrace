@@ -6,7 +6,13 @@ from typing import Iterable
 from .. import F, col, extend, join, project, sort, summarize, union, where
 from ..query import Query
 from ..schema.defender import CloudAppEvents, DeviceLogonEvents, EmailEvents, EntraIdSignInEvents
+from ._match import filled_set
 from ._registry import as_list, hunt
+
+# Entra sign-in error codes. Wrong name or password, locked out, no such user:
+WRONG_PASSWORD = [50126, 50053, 50034]
+# The password passed, then: MFA needed (50074, 50076, 50079, 50158), Conditional Access block, expired password.
+PASSWORD_ACCEPTED = [50074, 50076, 50079, 50158, 53003, 50055]
 
 
 @hunt(tables=["DeviceLogonEvents"], tags=["identity", "lookup"], takes=("account_name", "account_name"))
@@ -101,3 +107,83 @@ def accounts_from_ip(ips: Iterable[str] | str, lookback: str = "30d") -> Query:
             | summarize(first_seen=F.min(col("Timestamp")), last_seen=F.max(col("Timestamp")), events=F.count(),
                         activities=F.make_set(col("Activity"), 30), by=[col("IPAddress"), col("Account")])
             | sort(col("LastSeen")))
+
+
+@hunt(tables=["DeviceLogonEvents"], mitre=["T1110"], tags=["identity", "bruteforce"],
+      takes=("accounts", "account_name"))
+def logon_triage(accounts: Iterable[str] | str = (), min_failures: int = 5, lookback: str = "1d") -> Query:
+    """Failed device logons per account: how many, how fast, from where, and whether one got in afterwards.
+
+    Leave ``accounts`` out for everyone. ``GotInAfter`` is true when a successful logon came after the
+    account's last failure, which is also what a person who mistyped their password looks like.
+    """
+    L = DeviceLogonEvents
+    wanted = as_list(accounts)
+    failed = L.ActionType == "LogonFailed"
+    hours = (col("LastFailure") - col("FirstFailure")) / F.timespan("1h")
+    return (L | where(L.Timestamp > F.ago(lookback), L.ActionType.in_("LogonFailed", "LogonSuccess"),
+                      *([L.AccountName.in_ci(wanted)] if wanted else []))
+              | summarize(failures=F.countif(failed), successes=F.countif(~failed),
+                          first_failure=F.minif(L.Timestamp, failed), last_failure=F.maxif(L.Timestamp, failed),
+                          last_success=F.maxif(L.Timestamp, ~failed),
+                          sources=F.make_set_if(L.RemoteIP, failed & F.isnotempty(L.RemoteIP), 50),
+                          devices=F.make_set_if(L.DeviceName, failed, 50),
+                          reasons=F.make_set_if(L.FailureReason, failed & F.isnotempty(L.FailureReason), 10),
+                          by=[L.AccountName, L.AccountDomain])
+              | where(col("Failures") >= int(min_failures))
+              # under an hour counts as an hour, so a short burst isn't blown up into a huge rate
+              | extend(failures_per_hour=F.round(col("Failures") / F.iff(hours > 1.0, hours, 1.0), 1),
+                       got_in_after=F.iff(F.isnotnull(col("LastSuccess")), col("LastSuccess") > col("LastFailure"),
+                                          False))
+              | sort(col("Failures")))
+
+
+@hunt(tables=["DeviceLogonEvents", "EntraIdSignInEvents"], mitre=["T1110.003"],
+      tags=["identity", "entra", "bruteforce"])
+def password_spray(min_accounts: int = 5, lookback: str = "1d") -> Query:
+    """One IP address failing to log on to many accounts, on devices or in Entra ID, and which accounts let it in.
+
+    ``SignedIn`` lists every account that succeeded from the same address. ``PasswordAccepted`` lists those
+    whose password was right but who were stopped by MFA, Conditional Access or an expired password: change
+    those passwords too. An office or VPN address shared by many people shows up as well, with most of its
+    accounts in ``SignedIn``.
+    """
+    L, S = DeviceLogonEvents, EntraIdSignInEvents
+    on_devices = (L | where(L.Timestamp > F.ago(lookback), L.ActionType.in_("LogonFailed", "LogonSuccess"),
+                            F.isnotempty(L.RemoteIP))
+                    | project(L.Timestamp, L.RemoteIP.alias("IPAddress"), F.tolower(L.AccountName).alias("Who"),
+                              F.iff(L.ActionType == "LogonFailed", "failed", "in").alias("Outcome"))
+                    | extend(source="device"))
+    in_entra = (S | where(S.Timestamp > F.ago(lookback), S.ErrorCode.in_(0, *WRONG_PASSWORD, *PASSWORD_ACCEPTED),
+                          F.isnotempty(S.IPAddress))
+                  | project(S.Timestamp, S.IPAddress, F.tolower(S.AccountUpn).alias("Who"),
+                            F.case(S.ErrorCode == 0, "in", S.ErrorCode.in_(WRONG_PASSWORD), "failed",
+                                   "stopped").alias("Outcome"))
+                  | extend(source="entra"))
+    failed = col("Outcome") == "failed"
+    return (union(on_devices, in_entra, isfuzzy=True)
+            | summarize(accounts_tried=F.dcountif(col("Who"), failed), failures=F.countif(failed),
+                        first_seen=F.minif(col("Timestamp"), failed), last_seen=F.maxif(col("Timestamp"), failed),
+                        signed_in=F.make_set_if(col("Who"), col("Outcome") == "in", 100),
+                        password_accepted=F.make_set_if(col("Who"), col("Outcome") == "stopped", 100),
+                        tried=F.make_set_if(col("Who"), failed, 100), seen_in=F.make_set_if(col("Source"), failed),
+                        by=col("IPAddress"))
+            | where(col("AccountsTried") >= int(min_accounts))
+            | sort(col("AccountsTried")))
+
+
+@hunt(tables=["EntraIdSignInEvents"], mitre=["T1078.004"], tags=["identity", "entra", "anomaly"])
+def many_countries(min_countries: int = 3, window: str = "1d", lookback: str = "7d") -> Query:
+    """Users who signed in successfully from several countries within one ``window`` of time.
+
+    Windows start on fixed boundaries (midnight UTC for ``1d``), so travel across one can be missed.
+    A VPN or a phone on roaming can look the same.
+    """
+    S = EntraIdSignInEvents
+    return (S | where(S.Timestamp > F.ago(lookback), S.ErrorCode == 0, F.isnotempty(S.Country))
+              | summarize(country_count=F.dcount(S.Country), countries=F.make_set(S.Country, 50), sign_ins=F.count(),
+                          first_seen=F.min(S.Timestamp), last_seen=F.max(S.Timestamp),
+                          addresses=filled_set(S.IPAddress), applications=filled_set(S.Application, 20),
+                          by=[S.AccountUpn, S.Timestamp.bin(window).alias("WindowStart")])
+              | where(col("CountryCount") >= int(min_countries))
+              | sort(col("CountryCount")))

@@ -144,7 +144,8 @@ planted attack scenarios, your own rows and CSVs, or snapshots from a real engin
 """, ["lab.store:LabStore", "lab.sqlite:SqliteStore", "lab.csvmap:CsvMapping", "lab.csvmap:Col",
       "lab.csvmap:CsvExport", "lab.csvmap:read_csv_records", "## Scenarios", "lab.scenarios:Scenario",
       "lab.scenarios:plant_phishing_attachment", "lab.scenarios:plant_bruteforce",
-      "lab.scenarios:plant_inbox_rule", "## Fake data",
+      "lab.scenarios:plant_inbox_rule",
+      "lab.scenarios:plant_password_spray", "## Fake data",
       "lab.fake:Universe", "lab.fake:User", "lab.fake:Device", "lab.fake:FileItem", "lab.fake:Email",
       "lab.fake:FakeGenerator", "lab.fake:random_string"]),
 
@@ -515,7 +516,8 @@ CLI_NOTES: dict[str, tuple[str, list[str]]] = {
              "cindertrace lab bruteforce --sqlite lab.db --scenario bruteforce --csv out.csv",
              "cindertrace lab malicious_hash_spread -p 'hashes=[\"...\"]' --check SHA256=<sha256>",
              "cindertrace lab short_inbox_rules --scenario inbox_rule --pivots",
-             "cindertrace lab short_inbox_rules --scenario inbox_rule --pivot accounts_from_ip --pivot sign_ins_by_user"]),
+             "cindertrace lab short_inbox_rules --scenario inbox_rule --pivot accounts_from_ip --pivot sign_ins_by_user",
+             "cindertrace lab password_spray --scenario password_spray --list"]),
     "run": ("Runs the query on a real service and shows the results. Query engines are read-only: control\n"
             "commands are refused before anything is sent.",
             ["cindertrace run bruteforce --engine adx",

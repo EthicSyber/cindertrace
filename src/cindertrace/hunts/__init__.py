@@ -22,18 +22,21 @@ from .email import (
     sender_campaign_summary,
 )
 from .endpoint import (
-    encoded_powershell, file_execution, file_on_disk, file_origin, office_spawning_shell,
+    device_timeline, encoded_powershell, file_execution, file_on_disk, file_origin, office_spawning_shell,
+    who_ran,
 )
 from .identity import (
-    accounts_from_ip, bruteforce, conditional_access_blocks, last_logon_devices, logon_burst, logons_after_malware_email,
-    sign_ins_by_user,
+    accounts_from_ip, bruteforce, conditional_access_blocks, last_logon_devices, logon_burst,
+    logon_triage, logons_after_malware_email, many_countries, password_spray, sign_ins_by_user,
 )
-from .mailbox import inbox_rules, mailbox_activity, short_inbox_rules
+from .mailbox import inbox_rules, mail_forwarding, mailbox_activity, short_inbox_rules
+from .network import who_visited
 
 __all__ = [
     "Hunt", "catalog", "get", "hunt", "PIVOT_COLUMNS", "Pivot", "pivot", "pivots",
     "who_had_attachment", "short_inbox_rules", "inbox_rules", "mailbox_activity", "sign_ins_by_user",
-    "accounts_from_ip",
+    "accounts_from_ip", "who_visited", "who_ran", "device_timeline", "mail_forwarding", "logon_triage",
+    "password_spray", "many_countries",
     "malicious_hash_spread", "sender_campaign_summary", "emails_by_message_id", "emails_by_sender",
     "emails_by_internet_message_id", "file_on_disk", "file_origin", "file_execution",
     "office_spawning_shell", "encoded_powershell", "last_logon_devices", "conditional_access_blocks",

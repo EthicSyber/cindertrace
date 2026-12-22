@@ -5,6 +5,20 @@
   </picture>
 </p>
 
+<!-- cindertrace:badges -->
+<p align="center">
+  <a href="https://pypi.org/project/cindertrace/"><img alt="PyPI: v0.1.1" src="docs/images/badges/pypi.svg" height="28"></a>
+  <a href="https://pypi.org/project/cindertrace/"><img alt="Python: 3.10 – 3.14" src="docs/images/badges/python.svg" height="28"></a>
+  <a href="#what-it-gives-you"><img alt="dependencies: none" src="docs/images/badges/dependencies.svg" height="28"></a>
+  <a href="LICENSE"><img alt="licence: MIT" src="docs/images/badges/licence.svg" height="28"></a>
+  <a href="https://ethicsyber.github.io/cindertrace/"><img alt="website: docs + lab" src="docs/images/badges/website.svg" height="28"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/EthicSyber/cindertrace/actions/workflows/ci.yml"><img alt="tests" src="https://github.com/EthicSyber/cindertrace/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/EthicSyber/cindertrace/actions/workflows/site.yml"><img alt="website deployment" src="https://github.com/EthicSyber/cindertrace/actions/workflows/site.yml/badge.svg?branch=main"></a>
+</p>
+<!-- /cindertrace:badges -->
+
 <p align="center"><b>Follow the trace.</b></p>
 
 <p align="center">
@@ -180,7 +194,7 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 | **Engines** | Lab, Data Explorer, Defender, Sentinel; read-only by design | [Reference: engines](docs/REFERENCE.md#6-running-queries-engines) |
 | **Hearth** | Every result is one: filter, group, pivot, merge, save | [Cookbook: Hearth](docs/COOKBOOK.md#hearth) |
 | **Sign-in** | Microsoft Entra ID with the standard library; browser, device code or secret | [Reference: Azure](docs/REFERENCE.md#9-azure-sign-in-clusters-and-tenants) |
-| **Hunt library** | Twenty-one ready hunts for email, mailboxes, endpoint and identity, and pivots from one to the next | [below](#hunt-library) |
+| **Hunt library** | Twenty-eight ready hunts for email, mailboxes, endpoint and identity, and pivots from one to the next | [below](#hunt-library) |
 | **Collection** | Reads a computer's logs on demand into the lab: Windows event logs as `WindowsEvent`, Linux and macOS logs as `Syslog` and running processes as `DeviceProcessEvents`; read-only, nothing installed | [COLLECT.md](docs/COLLECT.md) |
 | **CLI** | `show`, `check`, `lab`, `run`, `login`, `schema`, `adx`, `csv`, `collect` | [CLI.md](docs/CLI.md) |
 
@@ -192,6 +206,10 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 |---|---|
 | `who_had_attachment(name or hash)` | everyone who was sent a file or had it on a device, one row per person |
 | `short_inbox_rules(shorter_than=5)` | inbox rules created recently with a very short name, and what they do |
+| `who_visited(site or IP)`, `who_ran(program or hash)` | everyone who reached a site or clicked a link to it; everyone who ran a program, renamed copies included |
+| `mail_forwarding()` | mailboxes sending their mail elsewhere, by a rule or a setting |
+| `password_spray`, `logon_triage`, `many_countries` | one IP trying many accounts; failed logons per account and whether one got in; sign-ins from several countries in a day |
+| `device_timeline(device)` | programs, files, connections and logons on one device, in one list |
 | `inbox_rules`, `mailbox_activity`, `sign_ins_by_user(users)`, `accounts_from_ip(ips)` | where to go next from a user or an IP address |
 | `malicious_hash_spread(hashes)` | attachment hash → recipients, subjects → devices with the file → executions |
 | `sender_campaign_summary(senders)` | per sender: emails, delivered/blocked, clicks, attachments |

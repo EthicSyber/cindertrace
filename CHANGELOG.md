@@ -15,6 +15,12 @@
   `mailbox_activity`, `sign_ins_by_user` and `accounts_from_ip` to follow a user or an IP address.
 - Lab: `plant_inbox_rule` (`--scenario inbox_rule`), and fake `CloudAppEvents` rows now carry a raw audit
   record with the user and, for inbox rules, the rule's settings.
+- `--list` on `cindertrace lab` and `run` shows each result one field per line with nothing cut off.
+- More hunts: `who_visited` (a site or IP address), `who_ran` (a program or hash, renamed copies included),
+  `device_timeline`, `mail_forwarding`, `password_spray`, `logon_triage` and `many_countries`. Results can now
+  also pivot by device.
+- Lab: `plant_password_spray` (`--scenario password_spray`). The planted phishing attack's programs and
+  connections now carry the victim's full user name, as Defender records it.
 - Collection on Linux and macOS: `cindertrace collect linux` reads the journal (or syslog text files
   where there is no `journalctl`) into a `Syslog` table, and `cindertrace collect macos` reads the
   unified log into the same table; both add the processes running at that moment to

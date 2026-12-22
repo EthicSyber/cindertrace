@@ -6,17 +6,10 @@ from typing import Any, Iterable
 from .. import F, col, extend, mv_apply, project, sort, summarize, where
 from ..query import Query
 from ..schema.defender import CloudAppEvents
+from ._match import any_of, first_filled
 from ._registry import as_list, hunt
 
 RULE_ACTIONS = ["New-InboxRule", "Set-InboxRule", "Enable-InboxRule", "Remove-InboxRule", "UpdateInboxRules"]
-
-
-def _first(*values: Any) -> Any:
-    """The first value that isn't empty."""
-    out = values[-1]
-    for value in reversed(values[:-1]):
-        out = F.iff(F.isnotempty(value), value, out)
-    return out
 
 
 def _raw(key: str) -> Any:
@@ -41,10 +34,10 @@ def _rules(actions: list[str], lookback: str, *conditions: Any) -> Query:
                                  C.RawEventData["Parameters"]))
             | mv_apply(pair=col("Pairs"), on=[
                 summarize(settings=F.make_bag(F.bag_pack(F.tostring(pair["Name"]), pair["Value"])))])
-            | extend(rule_name=_first(setting("RuleName"), setting("Name"), setting("Identity")),
-                     operation=_first(setting("RuleOperation"), C.ActionType))
+            | extend(rule_name=first_filled(setting("RuleName"), setting("Name"), setting("Identity")),
+                     operation=first_filled(setting("RuleOperation"), C.ActionType))
             | project(C.Timestamp, _raw("UserId").alias("Account"),
-                      _first(_raw("MailboxOwnerUPN"), setting("Mailbox"), _raw("UserId")).alias("Mailbox"),
+                      first_filled(_raw("MailboxOwnerUPN"), setting("Mailbox"), _raw("UserId")).alias("Mailbox"),
                       col("RuleName"), F.strlen(col("RuleName")).alias("NameLength"), col("Operation"),
                       C.IPAddress, C.CountryCode, col("Settings")))
 
@@ -78,3 +71,29 @@ def mailbox_activity(users: Iterable[str] | str, lookback: str = "30d") -> Query
               | summarize(events=F.count(), first_seen=F.min(C.Timestamp), last_seen=F.max(C.Timestamp),
                           by=[_raw("UserId").alias("Account"), C.ActionType, C.IPAddress, C.CountryCode])
               | sort(col("LastSeen")))
+
+
+FORWARDING = ["ForwardTo", "RedirectTo", "ForwardAsAttachmentTo", "ForwardingSmtpAddress", "ForwardingAddress"]
+
+
+@hunt(tables=["CloudAppEvents"], mitre=["T1114.003"], tags=["email", "mailbox", "cloud"])
+def mail_forwarding(lookback: str = "30d") -> Query:
+    """Mailboxes set to send their mail elsewhere, by an inbox rule or a mailbox setting.
+
+    ``ForwardsTo`` is the destination as Exchange recorded it, inside or outside your organisation. For a
+    rule made in desktop Outlook it is the rule's whole action text. Turning forwarding off isn't listed.
+    """
+    targets = [F.tostring(col("Settings")[key]) for key in FORWARDING]
+    desktop = F.tostring(col("Settings")["RuleActions"])
+    is_setting = col("Operation") == "Set-Mailbox"
+    return (_rules(["New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox"], lookback)
+            | where(any_of([F.isnotempty(t) for t in targets]
+                           + [desktop.contains("Forward"), desktop.contains("Redirect")]),
+                    col("Operation") != "RemoveMailboxRule")
+            | project(col("Timestamp"), col("Account"),
+                      F.iff(is_setting, first_filled(F.tostring(col("Settings")["Identity"]), col("Mailbox")),
+                            col("Mailbox")).alias("Mailbox"),
+                      first_filled(*targets, desktop).alias("ForwardsTo"), col("Operation"),
+                      F.iff(is_setting, "", col("RuleName")).alias("RuleName"), col("IPAddress"),
+                      col("CountryCode"), col("Settings"))
+            | sort(col("Timestamp")))
