@@ -12,7 +12,7 @@ from ._registry import as_list, hunt
 
 
 @hunt(tables=["EmailAttachmentInfo", "EmailEvents", "DeviceFileEvents", "DeviceProcessEvents"],
-      mitre=["T1566.001"], tags=["email", "ioc"])
+      mitre=["T1566.001"], tags=["email", "ioc"], takes=("hashes", "sha256"))
 def malicious_hash_spread(hashes: Iterable[str] | str, lookback: str = "30d") -> Query:
     """Follow attachment hashes from delivery to disk to execution.
 
@@ -49,7 +49,8 @@ def malicious_hash_spread(hashes: Iterable[str] | str, lookback: str = "30d") ->
     )
 
 
-@hunt(tables=["EmailEvents", "UrlClickEvents", "EmailAttachmentInfo"], mitre=["T1566"], tags=["email"])
+@hunt(tables=["EmailEvents", "UrlClickEvents", "EmailAttachmentInfo"], mitre=["T1566"], tags=["email"],
+      takes=("senders", "sender"))
 def sender_campaign_summary(senders: Iterable[str] | str, lookback: str = "30d") -> Query:
     """Per sender: how many emails, delivered vs blocked, clicks, and attachments.
     """
@@ -80,14 +81,14 @@ def sender_campaign_summary(senders: Iterable[str] | str, lookback: str = "30d")
     )
 
 
-@hunt(tables=["EmailEvents"], tags=["email", "lookup"])
+@hunt(tables=["EmailEvents"], tags=["email", "lookup"], takes=("network_message_id", "message_id"))
 def emails_by_message_id(network_message_id: str, lookback: str = "30d", limit: int = 500) -> Query:
     """Every delivery record for one NetworkMessageId."""
     E = EmailEvents
     return E | where(E.Timestamp > F.ago(lookback), E.NetworkMessageId == network_message_id) | take(limit)
 
 
-@hunt(tables=["EmailEvents"], tags=["email", "lookup"])
+@hunt(tables=["EmailEvents"], tags=["email", "lookup"], takes=("sender", "sender"))
 def emails_by_sender(sender: str, lookback: str = "30d", limit: int = 1000) -> Query:
     """Recent emails from one sender address (case-insensitive)."""
     E = EmailEvents

@@ -18,6 +18,7 @@ DeviceLogonEvents as L`.
 - [Checking before you run](#checking-before-you-run)
 - [The lab](#the-lab)
 - [Results](#results)
+- [Pivoting](#pivoting)
 - [Hearth](#hearth)
 - [Views](#views)
 - [CSV mapping](#csv-mapping)
@@ -183,6 +184,46 @@ rs["DeviceName"]; rs.first(); rs.scalar()
 ```
 
 In Jupyter, a `ResultSet` renders as an HTML table.
+
+## Pivoting
+
+Start from the question, then let each answer fill in the next hunt:
+
+```python
+rs = hunts.who_had_attachment("Invoice_88213.docm").run(engine)   # a file name or a SHA256
+rs.show()                                   # one row per person: mail, device or both
+for p in rs.pivots():                       # the hunts this result can lead to
+    print(p)
+
+rs.pivot("inbox_rules").run(engine).show()  # did any of them add an inbox rule?
+rs.pivot("who_had_attachment").run(engine)  # the same file by hash: finds renamed copies
+
+rules = hunts.short_inbox_rules(shorter_than=5).run(engine)
+dot = rules[rules["RuleName"] == "."]       # follow only some rows
+dot.pivot("accounts_from_ip", lookback="14d").run(engine).show()
+```
+
+- **`rs.pivot(...)` returns a Query,** so you can print its KQL, add steps to it, or run it on another engine.
+- **Values are found by column name:** users, IP addresses, hashes, file names and senders. For a column
+  of your own, name it: `rs.pivot("sign_ins_by_user", column="Owner")`.
+- **Nothing is dropped silently.** A hunt that takes one value refuses several, an empty result says there
+  is nothing to follow, and more than 500 values asks you to narrow first.
+- **From the command line:** `--pivots` lists where a result can go and `--pivot` goes there. Repeat it to keep going:
+
+  ```bash
+  cindertrace lab short_inbox_rules --scenario inbox_rule --pivot accounts_from_ip --pivot sign_ins_by_user
+  ```
+
+- **Your own hunts** become somewhere to pivot to with `@hunt(..., takes=("users", "upn"))`.
+
+What the two starting hunts read:
+
+| Hunt | Tables | Without them |
+|---|---|---|
+| `who_had_attachment` | `EmailAttachmentInfo` and `EmailEvents` for who was sent it, `DeviceFileEvents` for who had it on a device | `sources="device"` (or `-p sources=device`) leaves the email tables out; people who only received the mail won't show |
+| `short_inbox_rules` | `CloudAppEvents`, which Defender for Cloud Apps fills once its Microsoft 365 connector is on | none; an empty table looks the same as no rules, so check that it has rows |
+
+`short_inbox_rules` lists rules when they are created. A rule renamed later shows in `inbox_rules`.
 
 ## Hearth
 

@@ -180,7 +180,7 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 | **Engines** | Lab, Data Explorer, Defender, Sentinel; read-only by design | [Reference: engines](docs/REFERENCE.md#6-running-queries-engines) |
 | **Hearth** | Every result is one: filter, group, pivot, merge, save | [Cookbook: Hearth](docs/COOKBOOK.md#hearth) |
 | **Sign-in** | Microsoft Entra ID with the standard library; browser, device code or secret | [Reference: Azure](docs/REFERENCE.md#9-azure-sign-in-clusters-and-tenants) |
-| **Hunt library** | Fifteen ready hunts for email, endpoint and identity | [below](#hunt-library) |
+| **Hunt library** | Twenty-one ready hunts for email, mailboxes, endpoint and identity, and pivots from one to the next | [below](#hunt-library) |
 | **Collection** | Reads a computer's logs on demand into the lab: Windows event logs as `WindowsEvent`, Linux and macOS logs as `Syslog` and running processes as `DeviceProcessEvents`; read-only, nothing installed | [COLLECT.md](docs/COLLECT.md) |
 | **CLI** | `show`, `check`, `lab`, `run`, `login`, `schema`, `adx`, `csv`, `collect` | [CLI.md](docs/CLI.md) |
 
@@ -190,6 +190,9 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 
 | Hunt | What it does |
 |---|---|
+| `who_had_attachment(name or hash)` | everyone who was sent a file or had it on a device, one row per person |
+| `short_inbox_rules(shorter_than=5)` | inbox rules created recently with a very short name, and what they do |
+| `inbox_rules`, `mailbox_activity`, `sign_ins_by_user(users)`, `accounts_from_ip(ips)` | where to go next from a user or an IP address |
 | `malicious_hash_spread(hashes)` | attachment hash → recipients, subjects → devices with the file → executions |
 | `sender_campaign_summary(senders)` | per sender: emails, delivered/blocked, clicks, attachments |
 | `emails_by_message_id`, `emails_by_sender`, `emails_by_internet_message_id` | quick lookups |
@@ -198,6 +201,12 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 | `last_logon_devices(account)`, `conditional_access_blocks(upn)` | identity lookups |
 | `bruteforce`, `logon_burst`, `logons_after_malware_email` | password guessing, logon spikes, logons right after a malware email |
 
+One hunt's result fills in the next (more in [the cookbook](docs/COOKBOOK.md#pivoting)):
+
+```python
+rules = hunts.short_inbox_rules().run(lab)         # who made a rule named "."?
+rules.pivot("accounts_from_ip").run(lab).show()     # who else used that IP address?
+```
 
 `cindertrace hunts` lists them with their parameters. Write your own as a function decorated with
 `@hunt(tables=[...])` and the CLI and tests pick it up; [the quick start](docs/QUICKSTART.md#4-make-it-a-reusable-hunt)
@@ -210,7 +219,7 @@ The lab is only useful if it gives Kusto's answers, so the tests compare the two
 | Stage | What runs | Status |
 |---|---|---|
 | Offline | the whole library, the lab, sign-in and the REST engines against fake servers | passing |
-| Azure Data Explorer | 44 single-feature queries and all 15 hunts, in the lab and on a real cluster, compared | 44/44 and 15/15 match |
+| Azure Data Explorer | 44 single-feature queries and the first 15 hunts, in the lab and on a real cluster, compared | 44/44 and 15/15 match |
 | Defender XDR tenant | sign-in, schema drift, every hunt, the same 44 comparisons | next |
 
 Every difference the real cluster turned up is fixed in the lab and kept as an offline test. The

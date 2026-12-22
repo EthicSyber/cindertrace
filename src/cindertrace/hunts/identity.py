@@ -1,13 +1,15 @@
 """Sign-in and logon hunts."""
 from __future__ import annotations
 
-from .. import F, col, extend, join, project, sort, summarize, where
+from typing import Iterable
+
+from .. import F, col, extend, join, project, sort, summarize, union, where
 from ..query import Query
-from ..schema.defender import DeviceLogonEvents, EmailEvents, EntraIdSignInEvents
-from ._registry import hunt
+from ..schema.defender import CloudAppEvents, DeviceLogonEvents, EmailEvents, EntraIdSignInEvents
+from ._registry import as_list, hunt
 
 
-@hunt(tables=["DeviceLogonEvents"], tags=["identity", "lookup"])
+@hunt(tables=["DeviceLogonEvents"], tags=["identity", "lookup"], takes=("account_name", "account_name"))
 def last_logon_devices(account_name: str, lookback: str = "30d") -> Query:
     """Which devices a user logs on to, newest first (account name without the @domain).
 
@@ -22,7 +24,7 @@ def last_logon_devices(account_name: str, lookback: str = "30d") -> Query:
               | sort(col("LastLogon")))
 
 
-@hunt(tables=["EntraIdSignInEvents"], mitre=["T1078"], tags=["identity", "entra"])
+@hunt(tables=["EntraIdSignInEvents"], mitre=["T1078"], tags=["identity", "entra"], takes=("upn", "upn"))
 def conditional_access_blocks(upn: str, lookback: str = "7d") -> Query:
     """Sign-ins for a user blocked by Conditional Access (error 53003), with the policy details."""
     S = EntraIdSignInEvents
@@ -68,3 +70,34 @@ def logon_burst(threshold: int = 10, lookback: str = "1d", bucket: str = "1h") -
               | summarize(F.count(), by=[L.AccountName, L.DeviceName, L.Timestamp.bin(bucket)])
               | where(col("count_") > int(threshold))
               | sort(col("count_")))
+
+
+@hunt(tables=["EntraIdSignInEvents"], mitre=["T1078.004"], tags=["identity", "entra"], takes=("users", "upn"))
+def sign_ins_by_user(users: Iterable[str] | str, lookback: str = "30d") -> Query:
+    """Where these users signed in from: one row per user, IP address and country, newest first."""
+    S = EntraIdSignInEvents
+    return (S | where(S.Timestamp > F.ago(lookback), S.AccountUpn.in_ci(as_list(users)))
+              | summarize(first_seen=F.min(S.Timestamp), last_seen=F.max(S.Timestamp),
+                          sign_ins=F.countif(S.ErrorCode == 0), failures=F.countif(S.ErrorCode != 0),
+                          applications=F.make_set(S.Application, 20),
+                          by=[S.AccountUpn, S.IPAddress, S.Country])
+              | sort(col("LastSeen")))
+
+
+@hunt(tables=["EntraIdSignInEvents", "CloudAppEvents"], mitre=["T1078.004"], tags=["identity", "entra", "cloud"],
+      takes=("ips", "ip"))
+def accounts_from_ip(ips: Iterable[str] | str, lookback: str = "30d") -> Query:
+    """Every account that signed in or used a cloud app from these IP addresses."""
+    S, C = EntraIdSignInEvents, CloudAppEvents
+    wanted = as_list(ips)
+    sign_ins = (S | where(S.Timestamp > F.ago(lookback), S.IPAddress.in_(wanted))
+                  | project(S.Timestamp, S.IPAddress, S.AccountUpn.tolower().alias("Account"),
+                            activity=F.iff(S.ErrorCode == 0, "Sign-in", "Failed sign-in")))
+    cloud = (C | where(C.Timestamp > F.ago(lookback), C.IPAddress.in_(wanted))
+               | project(C.Timestamp, C.IPAddress,
+                         F.tolower(F.tostring(C.RawEventData["UserId"])).alias("Account"),
+                         activity=C.ActionType))
+    return (union(sign_ins, cloud, isfuzzy=True)
+            | summarize(first_seen=F.min(col("Timestamp")), last_seen=F.max(col("Timestamp")), events=F.count(),
+                        activities=F.make_set(col("Activity"), 30), by=[col("IPAddress"), col("Account")])
+            | sort(col("LastSeen")))

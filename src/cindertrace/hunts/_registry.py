@@ -15,6 +15,7 @@ class Hunt:
     tables: list[str] = field(default_factory=list)
     mitre: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    takes: tuple[str, str] | None = None
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         return self.func(*args, **kwargs)
@@ -29,13 +30,20 @@ class Hunt:
         return [n for n, p in self.params.items() if p.default is inspect.Parameter.empty]
 
 
-def hunt(*, tables: list[str], mitre: list[str] | None = None, tags: list[str] | None = None):
-    """Register a function that returns a Query."""
+def hunt(*, tables: list[str], mitre: list[str] | None = None, tags: list[str] | None = None,
+         takes: tuple[str, str] | None = None):
+    """Register a function that returns a Query.
+
+    ``takes=("users", "upn")`` makes the hunt somewhere to pivot to: its ``users`` parameter is filled
+    with the user names found in another hunt's results. The kinds of value are the keys of
+    ``cindertrace.hunts.PIVOT_COLUMNS``. A parameter annotated ``Iterable`` gets every value found; any
+    other gets exactly one.
+    """
 
     def decorate(func: Callable[..., Any]) -> Callable[..., Any]:
         doc = inspect.getdoc(func) or ""
         _CATALOG[func.__name__] = Hunt(func.__name__, func, doc.split("\n\n")[0].replace("\n", " "),
-                                       tables, mitre or [], tags or [])
+                                       tables, mitre or [], tags or [], takes)
         func.hunt = _CATALOG[func.__name__]  # type: ignore[attr-defined]
         return func
 

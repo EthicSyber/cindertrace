@@ -1094,6 +1094,11 @@ All the Hearth methods work (`groupby`, `merge`, `rs["Col"] > 3`...), and on top
 
 - `.group_count(column)`: value -> number of rows, for one column.
 - `.check(column, against, *, case_sensitive=False)`: Which of `against` (IOCs, expected hosts, ...) appear in `column`.
+- `.pivots()`: The hunts this result can lead to: each takes a kind of value (users, IPs, hashes...) found here.
+- `.pivot(hunt, *, column=None, **params)`: The next hunt, filled in with values from this result: `rs.pivot("inbox_rules").run(engine)`.
+
+  Narrow the rows first to follow only some of them: `rs[rs["RuleName"] == "."].pivot(...)`.
+  `column=` names the column to take values from instead of finding it; other keywords go to the hunt.
 - `.compare(other, key=None, ignore=())`: Diff against another result (a baseline, yesterday's run, the lab expectation).
 
   With `key`, rows are matched by those columns and changed values are reported;
@@ -1351,6 +1356,12 @@ PowerShell, which drops a payload and calls out to a C2 address.
 
 Repeated failed network logons against one server account from one IP, then a success.
 
+### `plant_inbox_rule(store, *, seed=42, at=None, rule_name='.', source_ip='198.51.100.23')`
+<sub>`cindertrace.lab.scenarios`</sub>
+
+Someone signs in to a mailbox from an unfamiliar IP, reads mail, and adds an inbox rule with a very
+short name that hides replies. A second, Outlook-style rule follows from the same IP.
+
 ### Fake data
 
 ### class `Universe(rng, n_users=24, n_devices=18)`
@@ -1503,15 +1514,20 @@ Binds each table's columns to it and lets the class be piped (`Table | where(...
 Hunts are plain functions that return a Query, registered with `@hunt` so the CLI and tests can
 find them. The built-in ones are listed after the API.
 
-### `hunt(*, tables, mitre=None, tags=None)`
+### `hunt(*, tables, mitre=None, tags=None, takes=None)`
 <sub>`cindertrace.hunts._registry`</sub>
 
 Register a function that returns a Query.
 
-### class `Hunt(name, func, description, tables=[], mitre=[], tags=[])`
+`takes=("users", "upn")` makes the hunt somewhere to pivot to: its `users` parameter is filled
+with the user names found in another hunt's results. The kinds of value are the keys of
+`cindertrace.hunts.PIVOT_COLUMNS`. A parameter annotated `Iterable` gets every value found; any
+other gets exactly one.
+
+### class `Hunt(name, func, description, tables=[], mitre=[], tags=[], takes=None)`
 <sub>`cindertrace.hunts._registry`</sub>
 
-Hunt(name: 'str', func: 'Callable[..., Any]', description: 'str', tables: 'list[str]' = <factory>, mitre: 'list[str]' = <factory>, tags: 'list[str]' = <factory>)
+Hunt(name: 'str', func: 'Callable[..., Any]', description: 'str', tables: 'list[str]' = <factory>, mitre: 'list[str]' = <factory>, tags: 'list[str]' = <factory>, takes: 'tuple[str, str] | None' = None)
 
 - `.params` *(property)*: The hunt's parameters (name -> inspect.Parameter).
 - `.required()`: Names of parameters with no default.
@@ -1531,10 +1547,40 @@ The hunt with this name (raises KeyError with the list of names if unknown).
 
 Accept one value, a comma-separated string (from the CLI), or a list.
 
+### Pivots
+
+### `pivots(rs)`
+<sub>`cindertrace.hunts._pivot`</sub>
+
+Every hunt this result has values for (the same as `rs.pivots()`).
+
+### `pivot(rs, hunt, *, column=None, **params)`
+<sub>`cindertrace.hunts._pivot`</sub>
+
+The named hunt as a Query, given the values found in `rs` (the same as `rs.pivot(...)`).
+
+### class `Pivot(hunt, kind, columns, values)`
+<sub>`cindertrace.hunts._pivot`</sub>
+
+One place a result can lead: the hunt, and the values it would be given.
+
+- `.name` *(property)*: The hunt's name.
+- `.many` *(property)*: True when the hunt accepts several values at once.
+- `.summary()`: What would be passed on, and what the hunt answers.
+
 ### Built-in hunts
 
 Run them from Python (`hunts.bruteforce(lookback='7d')` returns a Query) or the CLI
 (`cindertrace run bruteforce -p lookback=7d`).
+
+#### `accounts_from_ip`
+
+Every account that signed in or used a cloud app from these IP addresses.
+
+- **Parameters:** `ips`, `lookback` *(optional)*
+- **Tables:** `EntraIdSignInEvents`, `CloudAppEvents`
+- **MITRE ATT&CK:** T1078.004
+- **Tags:** identity, entra, cloud
 
 #### `bruteforce`
 
@@ -1614,6 +1660,15 @@ Where a file was downloaded from and which app wrote it.
 - **MITRE ATT&CK:** T1105
 - **Tags:** endpoint, file
 
+#### `inbox_rules`
+
+Every inbox rule these users created, changed or removed, whatever its name.
+
+- **Parameters:** `users`, `lookback` *(optional)*
+- **Tables:** `CloudAppEvents`
+- **MITRE ATT&CK:** T1564.008, T1114.003
+- **Tags:** email, mailbox, cloud
+
 #### `last_logon_devices`
 
 Which devices a user logs on to, newest first (account name without the @domain).
@@ -1638,6 +1693,15 @@ Users who logged on to a device within ``window`` of receiving a malware email.
 - **Tables:** `EmailEvents`, `DeviceLogonEvents`
 - **MITRE ATT&CK:** T1566, T1078
 - **Tags:** identity, email
+
+#### `mailbox_activity`
+
+What these users' accounts did in cloud apps: one row per user, action and IP address.
+
+- **Parameters:** `users`, `lookback` *(optional)*
+- **Tables:** `CloudAppEvents`
+- **MITRE ATT&CK:** T1114.002
+- **Tags:** mailbox, cloud
 
 #### `malicious_hash_spread`
 
@@ -1665,6 +1729,33 @@ Per sender: how many emails, delivered vs blocked, clicks, and attachments.
 - **Tables:** `EmailEvents`, `UrlClickEvents`, `EmailAttachmentInfo`
 - **MITRE ATT&CK:** T1566
 - **Tags:** email
+
+#### `short_inbox_rules`
+
+Inbox rules created recently whose name is shorter than ``shorter_than`` characters.
+
+- **Parameters:** `shorter_than` *(optional)*, `lookback` *(optional)*
+- **Tables:** `CloudAppEvents`
+- **MITRE ATT&CK:** T1564.008, T1114.003
+- **Tags:** email, mailbox, cloud
+
+#### `sign_ins_by_user`
+
+Where these users signed in from: one row per user, IP address and country, newest first.
+
+- **Parameters:** `users`, `lookback` *(optional)*
+- **Tables:** `EntraIdSignInEvents`
+- **MITRE ATT&CK:** T1078.004
+- **Tags:** identity, entra
+
+#### `who_had_attachment`
+
+Everyone who was sent an attachment or had the file on a device, one row per person.
+
+- **Parameters:** `attachment`, `partial` *(optional)*, `sources` *(optional)*, `lookback` *(optional)*
+- **Tables:** `EmailAttachmentInfo`, `EmailEvents`, `DeviceFileEvents`
+- **MITRE ATT&CK:** T1566.001
+- **Tags:** email, endpoint, file
 
 ## 15. Types, literals and errors
 

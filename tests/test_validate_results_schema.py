@@ -66,7 +66,8 @@ def test_hunts_all_validate_cleanly():
     from cindertrace import hunts
 
     defaults = {"hashes": ["a"], "senders": ["a@b.c"], "network_message_id": "x", "sender": "a@b.c",
-                "internet_message_id": "<x>", "file_name": "a.docm", "account_name": "u", "upn": "u@x"}
+                "internet_message_id": "<x>", "file_name": "a.docm", "account_name": "u", "upn": "u@x",
+                "attachment": "a.docm", "users": ["u@x"], "ips": ["203.0.113.9"]}
     for h in hunts.catalog():
         if not h.func.__module__.startswith("cindertrace.hunts"):
             continue  # hunts registered by user code in the same session

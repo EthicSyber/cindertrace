@@ -25,7 +25,8 @@ PREVIEW_TABLES = {"AgentsInfo"}
 
 HUNT_ARGS = {"hashes": ["0" * 64], "senders": ["nobody@example.invalid"], "network_message_id": "x",
              "sender": "nobody@example.invalid", "internet_message_id": "<x@example.invalid>",
-             "file_name": "cindertrace-test.txt", "account_name": "cindertrace-test", "upn": "nobody@example.invalid"}
+             "file_name": "cindertrace-test.txt", "account_name": "cindertrace-test", "upn": "nobody@example.invalid",
+             "attachment": "cindertrace-test.txt", "users": ["nobody@example.invalid"], "ips": ["203.0.113.254"]}
 
 
 def test_sign_in_and_small_query(defender_engine):

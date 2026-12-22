@@ -63,6 +63,7 @@ SUBJECTS = ["Weekly sync notes", "Updated invoice", "Re: project timeline", "You
             "Contract draft v3", "Shipping confirmation", "Security awareness training"]
 APPS = ["Microsoft Teams", "Office 365 Exchange Online", "Microsoft Office", "Azure Portal",
         "Office 365 SharePoint Online", "Microsoft Authentication Broker", "OneDrive SyncEngine"]
+RULE_NAMES = ["Newsletters", "Project updates", "Move team reports", "Travel receipts", "Build alerts"]
 COUNTRIES = [("US", "WA", "Redmond"), ("US", "NY", "New York"), ("GB", "", "London"), ("DE", "", "Berlin"),
              ("CA", "ON", "Toronto")]
 
@@ -601,6 +602,23 @@ class FakeGenerator:
 
     def _rows_EmailPostDeliveryEvents(self, schema, count):
         return []
+
+    def _rows_CloudAppEvents(self, schema, count):
+        """Ordinary rows, plus the raw audit record (its own random stream, so other tables don't change)."""
+        rng = random.Random(f"cloud-app-{count}-{self.days}")
+        rows = []
+        for i in range(count):
+            ctx = self.context("CloudAppEvents", i)
+            row = self.row("CloudAppEvents", schema, ctx)
+            action = row.get("ActionType")
+            raw = {"Operation": action, "UserId": ctx["user"].upn}
+            if action == "New-InboxRule":
+                raw["Parameters"] = [{"Name": "Name", "Value": rng.choice(RULE_NAMES)},
+                                     {"Name": "MoveToFolder", "Value": rng.choice(["Archive", "Newsletters", "Projects"])}]
+            if "RawEventData" in schema:
+                row["RawEventData"] = raw
+            rows.append(row)
+        return rows
 
 
 def _command_line(p: FileItem, ctx: dict[str, Any], rng: random.Random) -> str:

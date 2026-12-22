@@ -13,11 +13,15 @@ import json
 import re
 import sys
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Mapping, Sequence, TextIO
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Sequence, TextIO
 
 from .console.terminal import Terminal, format_cell
 from .hearth import Hearth
 from .kqltypes import KqlType
+
+if TYPE_CHECKING:
+    from .hunts import Pivot
+    from .query import Query
 
 
 class ResultSet(Hearth):
@@ -77,6 +81,22 @@ class ResultSet(Hearth):
         hits = {wanted[k]: rows for k, rows in seen.items()}
         misses = [orig for k, orig in wanted.items() if k not in seen]
         return IocCheck(column, hits, misses)
+
+    def pivots(self) -> "list[Pivot]":
+        """The hunts this result can lead to: each takes a kind of value (users, IPs, hashes...) found here."""
+        from .hunts import pivots
+
+        return pivots(self)
+
+    def pivot(self, hunt: str, *, column: str | None = None, **params: Any) -> "Query":
+        """The next hunt, filled in with values from this result: ``rs.pivot("inbox_rules").run(engine)``.
+
+        Narrow the rows first to follow only some of them: ``rs[rs["RuleName"] == "."].pivot(...)``.
+        ``column=`` names the column to take values from instead of finding it; other keywords go to the hunt.
+        """
+        from .hunts import pivot
+
+        return pivot(self, hunt, column=column, **params)
 
     def compare(self, other: "Hearth", key: str | Sequence[str] | None = None,
                 ignore: Sequence[str] = ()) -> "ResultDiff":

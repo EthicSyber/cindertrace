@@ -11,7 +11,8 @@ SHELLS = ["powershell.exe", "pwsh.exe", "cmd.exe", "wscript.exe", "cscript.exe",
           "rundll32.exe", "regsvr32.exe", "certutil.exe", "bitsadmin.exe"]
 
 
-@hunt(tables=["DeviceFileEvents"], mitre=["T1105"], tags=["endpoint", "file"])
+@hunt(tables=["DeviceFileEvents"], mitre=["T1105"], tags=["endpoint", "file"],
+      takes=("file_name", "file_name"))
 def file_on_disk(file_name: str, lookback: str = "1d") -> Query:
     """Did the file land on a machine, get renamed or deleted? The evidence on disk."""
     FE = DeviceFileEvents
@@ -21,7 +22,8 @@ def file_on_disk(file_name: str, lookback: str = "1d") -> Query:
                | sort(FE.Timestamp))
 
 
-@hunt(tables=["DeviceFileEvents"], mitre=["T1105"], tags=["endpoint", "file"])
+@hunt(tables=["DeviceFileEvents"], mitre=["T1105"], tags=["endpoint", "file"],
+      takes=("file_name", "file_name"))
 def file_origin(file_name: str, lookback: str = "7d") -> Query:
     """Where a file was downloaded from and which app wrote it."""
     FE = DeviceFileEvents
@@ -30,7 +32,8 @@ def file_origin(file_name: str, lookback: str = "7d") -> Query:
                          FE.FileOriginUrl, FE.FileOriginReferrerUrl, FE.InitiatingProcessFileName, FE.SHA256))
 
 
-@hunt(tables=["DeviceFileEvents", "DeviceProcessEvents"], mitre=["T1204.002"], tags=["endpoint", "file"])
+@hunt(tables=["DeviceFileEvents", "DeviceProcessEvents"], mitre=["T1204.002"], tags=["endpoint", "file"],
+      takes=("file_name", "file_name"))
 def file_execution(file_name: str, lookback: str = "7d") -> Query:
     """Was the file opened or run? Matches by hash (executables) or command line (documents).
 

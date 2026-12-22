@@ -92,7 +92,8 @@ def plant_phishing_attachment(store: Any, *, seed: int = 99, at: _dt.datetime | 
     folder = f"C:\\Users\\{victim['AccountName']}\\AppData\\Local\\Microsoft\\Windows\\INetCache\\Content.Outlook\\X1Y2Z3"
     base = {"DeviceId": dev["DeviceId"], "DeviceName": dev["DeviceName"]}
     word = {"InitiatingProcessFileName": "outlook.exe", "InitiatingProcessAccountName": victim["AccountName"],
-            "InitiatingProcessAccountDomain": AD_DOMAIN.lower()}
+            "InitiatingProcessAccountDomain": AD_DOMAIN.lower(),
+            "InitiatingProcessAccountUpn": victim["AccountUpn"]}
     add("DeviceFileEvents", [{
         **base, **word, "Timestamp": opened - _dt.timedelta(seconds=20), "ActionType": "FileCreated",
         "FileName": file_name, "FolderPath": f"{folder}\\{file_name}", "SHA256": sha256, "FileSize": 48211,
@@ -162,3 +163,44 @@ def plant_bruteforce(store: Any, *, seed: int = 5, attempts: int = 25, source_ip
                     + (", then a success." if succeed else "."),
                     iocs={"source_ip": source_ip, "account": account},
                     victims={"device": dev["DeviceName"]}, rows={"DeviceLogonEvents": len(rows)})
+
+
+def plant_inbox_rule(store: Any, *, seed: int = 42, at: _dt.datetime | None = None,
+                     rule_name: str = ".", source_ip: str = "198.51.100.23") -> Scenario:
+    """Someone signs in to a mailbox from an unfamiliar IP, reads mail, and adds an inbox rule with a very
+    short name that hides replies. A second, Outlook-style rule follows from the same IP."""
+    rng = random.Random(seed)
+    start = at or (store.now - _dt.timedelta(hours=20))
+    _, victim = _victim(store, rng)
+    upn = victim["AccountUpn"]
+    second_name = rule_name * 2
+    sign_in = {"Timestamp": start, "AccountUpn": upn, "AccountObjectId": victim["AccountObjectId"],
+               "Application": "Office 365 Exchange Online", "IPAddress": source_ip, "Country": "NL",
+               "City": "Amsterdam", "ErrorCode": 0, "LogonType": '["interactiveUser"]'}
+
+    def event(minutes: int, action: str, **raw: Any) -> dict[str, Any]:
+        return {"Timestamp": start + _dt.timedelta(minutes=minutes), "ActionType": action,
+                "Application": "Microsoft Exchange Online", "AccountObjectId": victim["AccountObjectId"],
+                "AccountId": victim["AccountObjectId"], "IPAddress": source_ip, "CountryCode": "NL",
+                "RawEventData": {"Operation": action, "UserId": upn, "Workload": "Exchange", **raw}}
+
+    events = [
+        event(3, "MailItemsAccessed"),
+        event(9, "New-InboxRule", Parameters=[
+            {"Name": "Name", "Value": rule_name},
+            {"Name": "SubjectOrBodyContainsWords", "Value": "invoice;payment;wire"},
+            {"Name": "MoveToFolder", "Value": "RSS Subscriptions"}, {"Name": "MarkAsRead", "Value": "True"}]),
+        # Outlook on the desktop records rules in another shape
+        event(26, "UpdateInboxRules", MailboxOwnerUPN=upn, OperationProperties=[
+            {"Name": "RuleOperation", "Value": "AddMailboxRule"}, {"Name": "RuleName", "Value": second_name},
+            {"Name": "RuleState", "Value": "Enabled"}, {"Name": "RuleActions", "Value": '[{"ActionType":"Delete"}]'}]),
+        event(31, "Send"),
+    ]
+    planted = {}
+    for table, rows in (("EntraIdSignInEvents", [sign_in]), ("CloudAppEvents", events)):
+        if table not in store:
+            store.add_table(table)
+        planted[table] = store.insert(table, rows)
+    return Scenario("inbox_rule", f"Inbox rules {rule_name!r} and {second_name!r} added to {upn} from {source_ip}.",
+                    iocs={"source_ip": source_ip, "rule_names": [rule_name, second_name]},
+                    victims={"upn": upn, "user": victim["AccountName"]}, rows=planted)

@@ -69,9 +69,19 @@ def resolve(target: str, params: dict[str, Any]) -> Any:
     return obj
 
 
+SCENARIOS = ["phishing", "bruteforce", "inbox_rule"]
+
+
+def _plant(name: str, store: Any) -> Any:
+    from .lab import plant_bruteforce, plant_inbox_rule, plant_phishing_attachment
+
+    return {"phishing": plant_phishing_attachment, "bruteforce": plant_bruteforce,
+            "inbox_rule": plant_inbox_rule}[name](store)
+
+
 def _build_lab(args: argparse.Namespace):
     from .engine import LabEngine
-    from .lab import LabStore, plant_bruteforce, plant_phishing_attachment
+    from .lab import LabStore
 
     if args.sqlite:
         from .lab import SqliteStore
@@ -85,12 +95,7 @@ def _build_lab(args: argparse.Namespace):
         store = LabStore.fake(rows=args.rows, seed=args.seed, days=args.days)
     planted = []
     for name in args.scenario or []:
-        if name == "phishing":
-            planted.append(plant_phishing_attachment(store))
-        elif name == "bruteforce":
-            planted.append(plant_bruteforce(store))
-        else:
-            raise SystemExit(f"Unknown scenario {name!r} (phishing, bruteforce)")
+        planted.append(_plant(name, store))
     if args.save:
         store.save(args.save)
         Terminal.write(f"Lab saved to {args.save}", dim=True, file=sys.stderr)
@@ -163,12 +168,12 @@ def _adx(args: argparse.Namespace) -> int:
         dropped = loader.drop_all()
         Terminal.write(f"Dropped {len(dropped)} table(s): {', '.join(dropped) or '-'}")
         return 0
-    from .lab import LabStore, plant_bruteforce, plant_phishing_attachment
+    from .lab import LabStore
 
     now = _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0)
     store = LabStore.fake(rows=args.rows, seed=args.seed, days=args.days, now=now)
     for scenario in args.scenario or []:
-        planted = plant_phishing_attachment(store) if scenario == "phishing" else plant_bruteforce(store)
+        planted = _plant(scenario, store)
         Terminal.write(str(planted), dim=True)
     Terminal.write(f"Uploading to {cluster} / {database} (folder 'cindertrace')...")
     counts = loader.upload_store(store, args.tables or None,
@@ -313,6 +318,19 @@ def _add_auth_args(sp: argparse.ArgumentParser) -> None:
     sp.add_argument("--device", action="store_true", help="sign in with a device code instead of the browser")
 
 
+def _follow(rs: Any, args: argparse.Namespace, execute: Any) -> Any:
+    """Show each result on the way through --pivot and return the last one."""
+    from . import hunts
+
+    lookback = {k: v for k, v in _parse_params(args.param).items() if k == "lookback"}
+    for name in args.pivot:
+        rs.show(max_rows=args.max_rows, max_width=args.max_width)
+        query = rs.pivot(name, **(lookback if "lookback" in hunts.get(name).params else {}))
+        Terminal.write(f"\nPivot: {name}", color="Cyan", bold=True)
+        rs = execute(query)
+    return rs
+
+
 def _output(rs: Any, args: argparse.Namespace) -> None:
     if getattr(args, "csv", None):
         rs.to_csv(args.csv)
@@ -324,6 +342,10 @@ def _output(rs: Any, args: argparse.Namespace) -> None:
     if getattr(args, "check", None):
         column, _, values = args.check.partition("=")
         rs.check(column, [v for v in values.split(",") if v]).show()
+    if getattr(args, "pivots", False):
+        for p in rs.pivots():
+            Terminal.write(f"  --pivot {p.name}", color="Cyan", end="")
+            Terminal.write(f"  {p.summary()}", dim=True)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -349,13 +371,16 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--json", help="also write the results (with column types) to this JSON file")
         sp.add_argument("--max-rows", type=int, default=25, help="rows to show in the terminal (default 25)")
         sp.add_argument("--max-width", type=int, default=40, help="characters per column before cutting off (default 40)")
+        sp.add_argument("--pivot", action="append", default=[], metavar="HUNT",
+                        help="then run this hunt on the values found (repeat to go further; -p lookback applies to each)")
+        sp.add_argument("--pivots", action="store_true", help="also list the hunts the result can lead to")
         sp.add_argument("--check", help="COLUMN=v1,v2 : report which values appear in COLUMN")
 
     s_lab = target_cmd("lab", "run a query in the local lab (fake data)")
     s_lab.add_argument("--rows", type=int, default=300, help="fake rows per table (default 300)")
     s_lab.add_argument("--seed", type=int, default=7, help="random seed; the same seed gives the same data (default 7)")
     s_lab.add_argument("--days", type=int, default=7, help="spread the fake events over this many days (default 7)")
-    s_lab.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"],
+    s_lab.add_argument("--scenario", action="append", choices=SCENARIOS,
                        help="plant an attack scenario")
     s_lab.add_argument("--save", help="write the generated lab to a folder")
     s_lab.add_argument("--load", help="use a lab folder saved earlier instead of generating")
@@ -403,7 +428,7 @@ def build_parser() -> argparse.ArgumentParser:
             sp.add_argument("--rows", type=int, default=1000, help="fake rows per table (default 1000)")
             sp.add_argument("--seed", type=int, default=7, help="random seed (default 7)")
             sp.add_argument("--days", type=int, default=5, help="spread the events over the last N days (default 5)")
-            sp.add_argument("--scenario", action="append", choices=["phishing", "bruteforce"],
+            sp.add_argument("--scenario", action="append", choices=SCENARIOS,
                             help="plant an attack scenario")
             sp.add_argument("--tables", nargs="*", help="only these tables")
 
@@ -629,6 +654,16 @@ def main(argv: list[str] | None = None) -> int:
                 Terminal.write(f"{len(t.__columns__):3} cols  {t.__description__}", dim=True)
         return 0
 
+    from .hunts import get as get_hunt
+
+    for name in getattr(args, "pivot", []):  # before anything runs: a typo shouldn't cost a query
+        try:
+            usable = get_hunt(name).takes is not None
+        except KeyError as e:
+            raise SystemExit(f"--pivot: {e.args[0]}") from None
+        if not usable:
+            raise SystemExit(f"--pivot: {name} doesn't take values from a result (--pivots lists the ones that do)")
+
     query = resolve(args.target, _parse_params(args.param))
 
     if args.cmd == "show":
@@ -653,14 +688,16 @@ def main(argv: list[str] | None = None) -> int:
         engine, planted = _build_lab(args)
         for sc in planted:
             Terminal.write(str(sc), dim=True, file=sys.stderr)
-        rs = engine.execute(query)
-        _output(rs, args)
+        _output(_follow(engine.execute(query), args, engine.execute), args)
         return 0
 
     if args.cmd == "run":
         engine = _engine(args.engine, args)
-        rs = engine.execute(query, timespan=args.timespan) if args.timespan else engine.execute(query)
-        _output(rs, args)
+
+        def execute(q: Any) -> Any:
+            return engine.execute(q, timespan=args.timespan) if args.timespan else engine.execute(q)
+
+        _output(_follow(execute(query), args, execute), args)
         return 0
     return 2
 

@@ -7,6 +7,14 @@
 
 ## Unreleased
 
+- Pivots: a result fills in the next hunt. `rs.pivots()` lists the hunts it can lead to,
+  `rs.pivot("inbox_rules")` returns that hunt as a Query, and `cindertrace lab` and `run` take `--pivot HUNT`
+  (repeatable) and `--pivots`. Your own hunts join in with `@hunt(takes=("users", "upn"))`.
+- New hunts: `who_had_attachment` (a file name or SHA256: everyone who was sent it or had it on a device),
+  `short_inbox_rules` (rules created recently with a name under 5 characters), and `inbox_rules`,
+  `mailbox_activity`, `sign_ins_by_user` and `accounts_from_ip` to follow a user or an IP address.
+- Lab: `plant_inbox_rule` (`--scenario inbox_rule`), and fake `CloudAppEvents` rows now carry a raw audit
+  record with the user and, for inbox rules, the rule's settings.
 - Collection on Linux and macOS: `cindertrace collect linux` reads the journal (or syslog text files
   where there is no `journalctl`) into a `Syslog` table, and `cindertrace collect macos` reads the
   unified log into the same table; both add the processes running at that moment to

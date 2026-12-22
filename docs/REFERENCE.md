@@ -237,8 +237,11 @@ def failed_logon_burst(threshold: int = 20, lookback: str = "1d"):
             | where(col("Failures") >= threshold))
 ```
 
-Run it with `cindertrace lab my_hunts.py:failed_logon_burst -p threshold=10`. The 15 built-in hunts
+Run it with `cindertrace lab my_hunts.py:failed_logon_burst -p threshold=10`. The 21 built-in hunts
 are listed by `cindertrace hunts` and in [API.md](API.md#built-in-hunts).
+
+Add `takes=("users", "upn")` to `@hunt` and other hunts' results can pivot to it: see
+[Pivoting](COOKBOOK.md#pivoting).
 
 ## 4. Naming rules
 
@@ -395,6 +398,7 @@ rs = LabEngine(store).execute(q)
 |---|---|
 | `plant_phishing_attachment` | `Invoice_88213.docm` from `billing@invoices-fabrikarn.com` reaches 3 people; one opens it; Word starts a hidden, encoded PowerShell, which connects to `185.220.101.47` |
 | `plant_bruteforce` | 25 failed logons for `administrator` on a server from `203.0.113.77` within a few minutes, then a success |
+| `plant_inbox_rule` | a sign-in to a mailbox from `198.51.100.23`, then two inbox rules named `.` and `..` that hide mail, one recorded the way Outlook on the web does and one the way desktop Outlook does |
 
 The background data is random. Generic hunts therefore also find noise, which is realistic practice
 in telling an attack from everyday activity.

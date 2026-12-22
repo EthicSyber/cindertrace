@@ -47,7 +47,7 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 | `lab/` | `LabStore`, SQLite store, CSV mapping, fake data, planted attack scenarios |
 | `hearth.py`, `results.py`, `console/` | Hearth tables, `ResultSet`, terminal output |
 | `schema/data/defender.json` | the bundled schema; `schema/defender.py` is generated from it |
-| `hunts/` | the hunt library (`@hunt` registry), by area: email, endpoint, identity |
+| `hunts/` | the hunt library (`@hunt` registry), by area: attachment, email, mailbox, endpoint, identity; `_pivot.py` fills one hunt from another's results (`@hunt(takes=...)`) |
 | `cli.py` | the `cindertrace` command |
 | `scripts/make_reference.py` | generates the reference docs |
 | `tests/test_kusto_answers.py` | answers recorded from real Kusto, so the lab is checked offline |
