@@ -75,12 +75,12 @@ class DefenderEngine(Engine):
                        "Accept": "application/json"}
             status, resp_headers, raw = self.transport(self.url, headers, payload, self.timeout)
             error = error_from_response(status, raw, engine=self.name, query=text,
-                                        label="Defender advanced hunting") if status >= 400 else None
+                                        label="Defender advanced hunting", headers=resp_headers) if status >= 400 else None
             if isinstance(error, ThrottledError) and attempt < self.max_retries:
-                time.sleep(_retry_after(resp_headers, attempt))
+                time.sleep(_retry_wait(error, attempt))
                 continue
             if isinstance(error, ThrottledError):
-                error.details["retry_after"] = _retry_after(resp_headers, attempt)
+                error.details["retry_after"] = _retry_wait(error, attempt)
                 error.message = f"Defender advanced hunting kept throttling (429) after {attempt + 1} tries"
             if error is not None:
                 raise error
@@ -120,13 +120,10 @@ def _without_annotations(value: Any) -> Any:
     return value
 
 
-def _retry_after(headers: dict[str, str], attempt: int) -> float:
-    for k, v in headers.items():
-        if k.lower() == "retry-after":
-            try:
-                return min(float(v), 120.0)
-            except ValueError:
-                break
+def _retry_wait(error: ThrottledError, attempt: int) -> float:
+    """Seconds to wait before trying again: what the engine asked for, or longer after each attempt."""
+    if error.retry_after is not None:
+        return min(error.retry_after, 120.0)
     return min(2 ** attempt * 5, 60)
 
 

@@ -58,6 +58,9 @@
   imports from `cindertrace.auth`).
 - Engine error messages read nested error bodies from Graph, Log Analytics and Data Explorer and
   keep the most specific reason (for example Kusto's `@message`), not just the outer "Bad request".
+- A 429 for too many calls a minute is waited out and retried for as long as the engine says, in the
+  `Retry-After` header or the message ("You can request again in 21 seconds"). A quota that takes more
+  than two minutes to reset, or doesn't say when it does, raises `LimitExceededError` straight away.
 - The command line prints cindertrace errors as `Error:` and `Hint:` lines and a one-line summary
   (`e.summary()`: code, engine, status, server code, position) with exit code 1, instead of a
   traceback. `CINDERTRACE_ERROR_LOG=path` appends each error to a JSON Lines file to search later.

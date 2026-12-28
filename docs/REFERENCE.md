@@ -321,7 +321,7 @@ except LimitExceededError as e:      # e.limit: result_size, memory, timeout, qu
 | `PermissionDeniedError` | signed in, but not allowed (HTTP 401 or 403) |
 | `QueryRejectedError` | the engine couldn't parse or resolve the query; `line` and `position` say where |
 | `ThrottledError` | still HTTP 429 after every retry; `retry_after` in seconds |
-| `LimitExceededError` | a result-size, memory, time or quota limit |
+| `LimitExceededError` | a result-size, memory or time limit, or a quota that takes more than two minutes to reset |
 | `ControlCommandRefusedError` | the text starts with `.`; cindertrace only sends read queries |
 | `EngineUnavailableError` | network failure, timeout or a 5xx from the service |
 | `EnvFileError`, `SecretInEnvFileError` | a settings file can't be read, or holds a secret |

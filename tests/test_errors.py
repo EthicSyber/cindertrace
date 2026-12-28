@@ -189,6 +189,40 @@ def test_throttling_retries_then_raises_throttled_with_retry_after(monkeypatch):
     assert info.value.retry_after == 7 and "after 3 tries" in info.value.message
 
 
+# The answer a live Defender tenant gives past 45 calls a minute (without a Retry-After header here).
+CALL_QUOTA = (429, {"error": {"code": "TooManyRequests", "message":
+                              "API calls quota exceeded! Maximum allowed 45 per 00:01:00 for the key "
+                              "Destination+TenantOD. You can request again in 21 seconds"}})
+
+
+@pytest.mark.parametrize("make", [
+    lambda t: DefenderEngine(Cred(), transport=t, validate=False),
+    lambda t: LogAnalyticsEngine("ws", Cred(), transport=t, validate=False),
+    lambda t: KustoEngine("https://c", "db", Cred(), transport=t, validate=False),
+], ids=["defender", "loganalytics", "kusto"])
+def test_a_call_quota_waits_as_long_as_the_message_says(make, monkeypatch):
+    waits = []
+    monkeypatch.setattr("time.sleep", waits.append)
+    done = (400, {"error": {"code": "BadRequest", "message": "the next try got through"}})
+    with pytest.raises(QueryRejectedError, match="the next try got through"):
+        make(answers(CALL_QUOTA, done)).execute("DeviceInfo | take 1")
+    assert waits == [21]
+
+
+@pytest.mark.parametrize("message,headers,cls,wait", [
+    ("Quota exceeded. You can request again in 1 minute", {}, ThrottledError, 60),
+    ("Quota exceeded. You can request again in 0 seconds", {}, ThrottledError, 1),
+    ("Quota exceeded", {"retry-after": "30"}, ThrottledError, 30),
+    ("Quota exceeded. You can request again in 21 seconds", {"Retry-After": "25"}, ThrottledError, 25),
+    ("Quota exceeded. You can request again in 15 minutes", {}, LimitExceededError, None),
+    ("Quota exceeded", {"Retry-After": "900"}, LimitExceededError, None),
+    ("Too many requests", {}, ThrottledError, None),
+])
+def test_a_429_is_retried_only_when_the_wait_is_short(message, headers, cls, wait):
+    e = error_from_response(429, json.dumps({"error": {"message": message}}).encode(), engine="defender", headers=headers)
+    assert type(e) is cls and e.details.get("retry_after") == wait
+
+
 def test_network_failure_is_engine_unavailable(monkeypatch):
     import urllib.error
     import urllib.request

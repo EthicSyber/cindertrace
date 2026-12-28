@@ -20,7 +20,7 @@ from ..errors import EngineError, ThrottledError, error_from_response
 from ..kqltypes import KqlType
 from ..results import ResultSet, coerce_value
 from .base import Engine, iso8601_timespan
-from .defender import Transport, _retry_after, _urllib_transport
+from .defender import Transport, _retry_wait, _urllib_transport
 
 LOG_ANALYTICS_URL = "https://api.loganalytics.azure.com/v1/workspaces/{workspace}/query"
 
@@ -50,13 +50,13 @@ class _RestEngine(Engine):
             headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=utf-8",
                        "Accept": "application/json", **(extra_headers or {})}
             status, resp_headers, raw = self.transport(url, headers, body, self.timeout)
-            error = error_from_response(status, raw, engine=self.name, label=type(self).__name__) \
-                if status >= 400 else None
+            error = error_from_response(status, raw, engine=self.name, label=type(self).__name__,
+                                        headers=resp_headers) if status >= 400 else None
             if isinstance(error, ThrottledError) and attempt < self.max_retries:
-                time.sleep(_retry_after(resp_headers, attempt))
+                time.sleep(_retry_wait(error, attempt))
                 continue
             if isinstance(error, ThrottledError):
-                error.details["retry_after"] = _retry_after(resp_headers, attempt)
+                error.details["retry_after"] = _retry_wait(error, attempt)
                 error.message = f"{type(self).__name__} kept throttling (429) after {attempt + 1} tries"
             if error is not None:
                 raise error

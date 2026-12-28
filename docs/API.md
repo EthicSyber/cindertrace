@@ -1996,13 +1996,17 @@ A settings (`.env`) file couldn't be read. `path` and `line` say where; values a
 
 A settings file holds a client secret. Secrets only ever come from the environment itself.
 
-### `error_from_response(status, raw, *, engine, query=None, label=None)`
+### `error_from_response(status, raw, *, engine, query=None, label=None, headers=None)`
 <sub>`cindertrace.errors`</sub>
 
 Turn an engine's HTTP error response into the most specific :class:`EngineError`.
 
 Reads the JSON error shapes used by Microsoft Graph, Log Analytics and Data Explorer, including
 nested `innererror` objects, and picks out the most specific code, message and position.
+
+A 429 is a :class:`ThrottledError` unless it names a quota that takes more than two minutes to
+reset, or doesn't say when it does. The wait comes from the `Retry-After` header, or else from the
+message ("You can request again in 21 seconds").
 
 ## 16. Terminal output
 

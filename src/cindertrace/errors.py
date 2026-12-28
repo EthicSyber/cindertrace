@@ -348,14 +348,21 @@ _LIMITS = (  # (limit, phrases in the error text); specific phrases only, so a c
     ("quota", ("quota", "cpu resources")),
     ("service_limit", ("exceeded the allowed limits",)),
 )
+_WAIT = re.compile(r"\bagain in (\d+) ?(second|minute|hour)", re.I)  # You can request again in 21 seconds
+_UNIT_SECONDS = {"second": 1, "minute": 60, "hour": 3600}
+_LONGEST_WAIT = 120.0  # seconds; a quota that resets later than this is a limit, not a pause
 
 
 def error_from_response(status: int, raw: bytes, *, engine: str, query: str | None = None,
-                        label: str | None = None) -> EngineError:
+                        label: str | None = None, headers: dict[str, str] | None = None) -> EngineError:
     """Turn an engine's HTTP error response into the most specific :class:`EngineError`.
 
     Reads the JSON error shapes used by Microsoft Graph, Log Analytics and Data Explorer, including
-    nested ``innererror`` objects, and picks out the most specific code, message and position."""
+    nested ``innererror`` objects, and picks out the most specific code, message and position.
+
+    A 429 is a :class:`ThrottledError` unless it names a quota that takes more than two minutes to
+    reset, or doesn't say when it does. The wait comes from the ``Retry-After`` header, or else from the
+    message ("You can request again in 21 seconds")."""
     message, server_code, line, pos, chain = _read_error_body(raw)
     who = label or engine
     text = f"{who} returned {status}: {message}"
@@ -364,15 +371,29 @@ def error_from_response(status: int, raw: bytes, *, engine: str, query: str | No
     limit = _which_limit(status, blob)
     if status in (401, 403):
         return PermissionDeniedError(text, **common)
+    if status == 429:
+        wait = _stated_wait(message, headers or {})
+        if limit is None or (limit == "quota" and wait is not None and wait <= _LONGEST_WAIT):
+            return ThrottledError(text, retry_after=wait, **common)
     if limit:
         return LimitExceededError(text, limit=limit, **common)
-    if status == 429:
-        return ThrottledError(text, **common)
     if status in (408, 504) or status >= 500:
         return EngineUnavailableError(text, **common)
     if status == 400:
         return QueryRejectedError(text, line=line, position=pos, **common)
     return EngineError(text, **common)
+
+
+def _stated_wait(message: str, headers: dict[str, str]) -> float | None:
+    """Seconds the engine asked to wait, from the ``Retry-After`` header or the message."""
+    for name, value in headers.items():
+        if name.lower() == "retry-after":
+            try:
+                return float(value)
+            except ValueError:
+                break
+    m = _WAIT.search(message)
+    return float(max(int(m.group(1)), 1) * _UNIT_SECONDS[m.group(2).lower()]) if m else None
 
 
 def _which_limit(status: int, blob: str) -> str | None:
