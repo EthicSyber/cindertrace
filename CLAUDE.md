@@ -43,7 +43,7 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 | `auth.py` | Entra sign-in (browser + PKCE, device code, client secret) and the token cache |
 | `errors.py` | `CinderException` and its tree; `error_from_response` turns engine HTTP errors into specific classes |
 | `envfile.py` | `.env` parsing, `load_env`, shell export; refuses secrets in files |
-| `collect/` | on-demand host collection: `windows.py` + `collect_windows.ps1`, `unix.py` + `collect_unix.sh` (Linux and macOS), `_runner.py` (start without a shell, time limit, read lines) |
+| `collect/` | on-demand host collection: `windows.py` + `collect_windows.ps1` (`collect_windows_remote.ps1` sends it to another computer), `unix.py` + `collect_unix.sh` (Linux and macOS), `_runner.py` (start without a shell, time limit, read lines) |
 | `lab/` | `LabStore`, SQLite store, CSV mapping, fake data, planted attack scenarios |
 | `hearth.py`, `results.py`, `console/` | Hearth tables, `ResultSet`, terminal output |
 | `schema/data/defender.json` | the bundled schema; `schema/defender.py` is generated from it |

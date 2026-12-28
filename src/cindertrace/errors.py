@@ -25,6 +25,7 @@ or a branch to handle one kind of failure::
         ├── CollectTimeoutError
         ├── CollectorOutputError
         ├── ChannelReadError
+        ├── RemoteConnectError
         └── SourceReadError
 
 Each error has the same fields: ``message``, ``code`` (a short, stable name to match on), ``hint`` (what
@@ -45,7 +46,8 @@ __all__ = [
     "QueryValidationError", "LabUnsupportedError", "EngineError", "AuthError", "PermissionDeniedError",
     "QueryRejectedError", "ThrottledError", "LimitExceededError", "ControlCommandRefusedError",
     "EngineUnavailableError", "EnvFileError", "SecretInEnvFileError", "CollectError", "CollectorUnavailableError",
-    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "SourceReadError",
+    "CollectorBlockedError", "CollectTimeoutError", "CollectorOutputError", "ChannelReadError", "RemoteConnectError",
+    "SourceReadError",
     "error_from_response",
 ]
 
@@ -91,7 +93,7 @@ class CinderException(Exception):
 
 
 _SUMMARY_KEYS = ("engine", "status", "server_code", "limit", "retry_after", "line", "position", "path", "name",
-                 "command", "url", "collector", "channels", "timeout", "exit_code")
+                 "command", "url", "collector", "reason", "computers", "channels", "timeout", "exit_code")
 
 
 # --- building a query -------------------------------------------------------------------------------
@@ -321,6 +323,15 @@ class ChannelReadError(CollectError):
     code = "channel_read"
     default_hint = ("Channel names are exact (`Get-WinEvent -ListLog *` lists them). The Security channel needs "
                     "a terminal run as administrator, or an account in the local Event Log Readers group.")
+
+
+class RemoteConnectError(CollectError):
+    """Another computer couldn't be read: the connection, the sign-in or the session failed, and nothing from
+    it was stored. ``reason`` is the short name PowerShell gives the failure, such as ``ServerNotTrusted``."""
+
+    code = "remote_connect"
+    default_hint = ("`Test-WSMan NAME` shows whether the computer answers at all. docs/COLLECT.md lists what both "
+                    "computers need.")
 
 
 class SourceReadError(CollectError):

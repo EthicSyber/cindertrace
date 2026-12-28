@@ -5,6 +5,19 @@
 
 # Changelog
 
+## Unreleased
+
+**Collecting from other Windows computers**
+
+- `cindertrace collect windows --computer NAME` reads another Windows computer's event logs over PowerShell
+  remoting, into the same local store. Nothing is copied to it or installed on it. `--user` connects as another
+  account (the password is asked for and never stored), `--use-ssl` uses HTTPS, and `--computer` can repeat.
+  In Python: `collect_windows(store, channels, computer=..., user=..., password=...)`.
+- Ready scripts in `scripts/windows` to try it on a VM: `setup_target.ps1`, `setup_controller.ps1`,
+  `make_test_activity.ps1` and `collect_and_hunt.ps1`. The two setup scripts have `-Undo`.
+- `RemoteConnectError` (`remote_connect`) says why a computer couldn't be read and what to try.
+- [COLLECT.md](docs/COLLECT.md#another-windows-computer) has the VM walkthrough.
+
 ## 0.2.0: hunts that pivot, host collection and clearer errors
 
 Thirteen new hunts whose results lead into the next one, logs collected from Windows, Linux and macOS

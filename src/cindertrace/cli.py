@@ -10,6 +10,7 @@
     cindertrace --env-file .env.work run bruteforce --engine defender
     cindertrace env check .env.work
     cindertrace collect windows --channel Security --channel System --since 1d --sqlite collected.db
+    cindertrace collect windows --computer LAB-VM --user LAB-VM\\ct_reader --channel Security
     cindertrace collect linux --since 12h --identifier sshd --identifier sudo
     cindertrace collect macos --since 1h --subsystem com.apple.xpc.launchd
 """
@@ -188,13 +189,19 @@ def _collect(args: argparse.Namespace) -> int:
     """`collect windows`: check the request, run the collector (or read --from-file), store, report."""
     from .collect import windows as cw
 
+    if (args.user or args.use_ssl) and not args.computer:
+        raise SystemExit("--user and --use-ssl say how to connect to another computer; name it with --computer")
     if args.from_file:
+        if args.computer:
+            raise SystemExit("--from-file stores a file as it is; leave out --computer")
         if args.channel or args.event_id or args.dry_run:
             raise SystemExit("--from-file stores a file as it is; leave out --channel, --event-id and --dry-run")
         result = cw.read_output_file(args.from_file)
     else:
         request = cw.CollectRequest(tuple(args.channel), cw.parse_since(args.since), args.max_events,
                                     tuple(args.event_id))
+        if args.computer:
+            return _collect_remote(args, request)
         script = str(cw.SCRIPT)
         if args.dry_run:
             powershell = args.powershell or r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -211,13 +218,89 @@ def _collect(args: argparse.Namespace) -> int:
         result = cw.run_collector(command, args.timeout)
 
     _store_collected(args, lambda store: cw.store_events(store, result))
-    target = args.save or args.sqlite or "collected.db"
     for line in result.summary().splitlines():
         Terminal.write(line)
+    _say_where_stored(args)
+    cw.raise_for_channels(result)
+    return 0
+
+
+def _say_where_stored(args: argparse.Namespace) -> None:
+    target = args.save or args.sqlite or "collected.db"
     Terminal.write(f"Stored in {target} (table WindowsEvent). Query it with, for example:\n"
                    f"  cindertrace lab examples/windows_hunts.py:failed_logons {'--load' if args.save else '--sqlite'} {target}",
                    color="Green")
-    cw.raise_for_channels(result)
+
+
+_MAX_COMPUTERS = 32
+
+
+def _collect_remote(args: argparse.Namespace, request: Any) -> int:
+    """`collect windows --computer`: read each computer in turn and store what arrived. One that can't be read
+    doesn't stop the others, except a refused sign-in: repeating it could lock the account."""
+    from .collect import windows as cw
+    from .errors import ChannelReadError, CollectError, RemoteConnectError
+
+    computers = list(dict.fromkeys(args.computer))
+    if len(computers) > _MAX_COMPUTERS:
+        raise SystemExit(f"at most {_MAX_COMPUTERS} computers per run; got {len(computers)}")
+    # Every name is checked before the password is asked for; "-" only stands in for it here.
+    for name in computers:
+        cw.RemoteTarget(name, args.user or "", "-" if args.user else "", args.use_ssl)
+    if args.dry_run:
+        powershell = args.powershell or r"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+        for name in computers:
+            target = cw.RemoteTarget(name, args.user or "", "-" if args.user else "", args.use_ssl)
+            Terminal.write(f"Would run for {name} (no shell; each item is one argument):", dim=True)
+            for part in cw.build_remote_command(request, target, powershell):
+                Terminal.write(f"  {part}")
+        if args.user:
+            Terminal.write(f"The password for {args.user} would be asked for once and passed on standard input.", dim=True)
+        Terminal.write("Nothing was run and no connection was made.", dim=True)
+        return 0
+    powershell = cw.find_powershell(args.powershell)
+    password = ""
+    if args.user:
+        import getpass
+
+        password = getpass.getpass(f"Password for {args.user}: ")
+
+    failures: dict[str, CollectError] = {}
+    channel_failures: dict[str, str] = {}
+    stored = 0
+    for position, name in enumerate(computers):
+        target = cw.RemoteTarget(name, args.user or "", password, args.use_ssl)
+        Terminal.write(f"Reading {', '.join(request.channels)} on {name} since {request.start_text} (UTC)...",
+                       dim=True, file=sys.stderr)
+        try:
+            result = cw.run_collector(cw.build_remote_command(request, target, powershell), args.timeout,
+                                      stdin_line=target.stdin_line)
+        except CollectError as e:
+            if len(computers) == 1:
+                raise
+            failures[name] = e
+            Terminal.write(f"{name}: {e.message}", color="Red", file=sys.stderr)
+            left = computers[position + 1:]
+            if left and isinstance(e, RemoteConnectError) and e.details.get("reason") in ("AccessDenied", "LogonFailure"):
+                Terminal.write(f"Stopped here, before {', '.join(left)}: trying a refused sign-in again could lock "
+                               "the account.", color="Yellow", file=sys.stderr)
+                break
+            continue
+        _store_collected(args, lambda store: cw.store_events(store, result))
+        stored += 1
+        for line in result.summary().splitlines():
+            Terminal.write(line)
+        channel_failures.update({f"{name}: {c.name}": c.status for c in result.failed})
+    if stored:
+        _say_where_stored(args)
+    if failures:
+        first = next(iter(failures.values()))
+        raise RemoteConnectError(f"Couldn't read {', '.join(failures)}; {stored} of {len(computers)} computers were "
+                                 "read and stored.", hint=first.hint, collector="windows",
+                                 reason=first.details.get("reason"), computers=list(failures))
+    if channel_failures:
+        raise ChannelReadError("Couldn't read " + ", ".join(f"{k} ({v})" for k, v in channel_failures.items()) + ".",
+                               collector="windows", channels=channel_failures)
     return 0
 
 
@@ -440,7 +523,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_collect = sub.add_parser("collect", help="read host logs on demand into a local lab store")
     collect_sub = s_collect.add_subparsers(dest="collect_cmd", required=True)
-    s_win = collect_sub.add_parser("windows", help="read this computer's Windows event logs into WindowsEvent")
+    s_win = collect_sub.add_parser("windows", help="read Windows event logs, on this computer or others, into WindowsEvent")
+    s_win.add_argument("--computer", action="append", default=[], metavar="NAME",
+                       help="read this computer instead, over PowerShell remoting: a name or IPv4 address "
+                            "(repeat for more, up to 32; they are read one after another)")
+    s_win.add_argument("--user", metavar="NAME",
+                       help="the account to connect with, such as LAB-VM\\ct_reader; its password is asked for and "
+                            "never stored (default: the account you are signed in with)")
+    s_win.add_argument("--use-ssl", action="store_true",
+                       help="connect over HTTPS; the computer's certificate must be trusted here")
     s_win.add_argument("--channel", action="append", default=[], metavar="NAME",
                        help="a channel to read, such as Security, System or Microsoft-Windows-Sysmon/Operational "
                             "(repeat for more, up to 16)")

@@ -2150,19 +2150,24 @@ Public names not covered above, by module.
   `text` is a length of time back from `now` (`30m`, `12h`, `7d`, `1d12h`) or a point in time
   in ISO 8601 (`2026-12-20T08:00:00Z`; without an offset it is read as UTC).
 - class `CollectRequest(channels, start, max_events=5000, event_ids=())`: What to read: channels, the window's start (UTC), the most events per channel and optional event IDs. Creating one checks every value, with the same limits the script applies.
+- class `RemoteTarget(computer, user='', password='', use_ssl=False)`: Another Windows computer to read over PowerShell remoting: its name or IPv4 address, and optionally the account to connect with (`LAB-VM\ct_reader`) and its password. Without `user` the connection uses the account you are signed in with. `use_ssl` connects over HTTPS (port 5986).
 - function `find_powershell(explicit=None)`: The PowerShell to run: `explicit` (an absolute path) if given, else Windows PowerShell at its fixed place under `%SystemRoot%`. PATH is never searched, so another program named powershell can't stand in.
 - function `build_command(request, powershell, script=None)`: The command as a list (program, then each argument): it runs without a shell, so nothing in it is ever read as code. No profile is loaded, nothing waits for input, and the execution policy is left as it is. `script` defaults to the collector that ships with cindertrace (`SCRIPT`).
+- function `build_remote_command(request, target, powershell)`: The command that reads `target`, as a list. The password is never in it: it goes to the script's standard input (`target.stdin_line`).
 - class `ChannelResult(name, status='ok', count=0, truncated=False, message='')`: How one channel went: `status` is ok, not_found, access_denied, disabled or failed; `count` is the events read; `truncated` means --max-events was reached, so older events in the window were not read.
 - class `CollectResult(computer='', start_utc='', channels=[], rows=[], unparsed=0, complete=False, added=0, duplicates=0)`: Everything one run produced: the computer, each channel's result and the `WindowsEvent` rows. After `store_events`, `added` and `duplicates` say how many rows were new.
 - function `read_output(lines, source='collector output')`: Read the script's JSON lines into a :class:`CollectResult`. Raises unless the output is complete.
 - function `read_output_file(path)`: Read a file the script wrote (`collect_windows.ps1 ... > events.jsonl`).
-- function `run_collector(command, timeout=300.0)`: Run the collector and read its output as it arrives. The process is stopped once `timeout` seconds pass; standard input is closed, so it can never wait for a person.
+- function `run_collector(command, timeout=300.0, *, stdin_line=None)`: Run the collector and read its output as it arrives. The process is stopped once `timeout` seconds pass. Standard input is closed (after `stdin_line`, if given), so it can never wait for a person.
 - function `event_to_row(xml, channel='', level_name='')`: One event's XML (as `Get-WinEvent` gives it) as a `WindowsEvent` row.
 
   `EventData` holds the named data fields as text. XML that can't be read (or that declares a DOCTYPE
   or entities, which event XML never does) is kept whole in `RawEventData` with `EventData` empty.
 - function `store_events(store, result)`: Add the result's rows to `store`'s `WindowsEvent` table (created on first use). An event already stored (same computer, channel and record ID) is skipped, so collecting an overlapping window twice is safe. Sets `added` and `duplicates` on the result and returns it.
-- function `collect_windows(store, channels, since='1d', *, max_events=5000, event_ids=(), timeout=300.0, powershell=None, raise_on_channel_error=False)`: Read Windows event log channels on this computer into `store` as `WindowsEvent` rows.
+- function `collect_windows(store, channels, since='1d', *, max_events=5000, event_ids=(), timeout=300.0, powershell=None, raise_on_channel_error=False, computer=None, user='', password='', use_ssl=False)`: Read Windows event log channels on this computer into `store` as `WindowsEvent` rows.
+
+  With `computer`, read that computer instead, over PowerShell remoting, as you or as `user` with
+  `password` (see :class:`RemoteTarget`). A failed connection raises :class:`RemoteConnectError`.
 
   `since` is `"12h"`-style or an ISO 8601 time (or a datetime). Every value is checked before anything
   runs. Channels that couldn't be read are listed in `result.failed` (or raise
@@ -2177,6 +2182,7 @@ Public names not covered above, by module.
 - class `CollectTimeoutError(message='', *, hint=None, code=None, query=None, **details)`: The collector ran past its time limit and was stopped; nothing from that run was stored.
 - class `CollectorOutputError(message='', *, hint=None, code=None, query=None, **details)`: The collector's output was cut short or isn't in the expected format; nothing was stored.
 - class `ChannelReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more channels couldn't be read (not found, access denied, turned off). Events from the other channels were stored. `channels` maps each failed channel to its status.
+- class `RemoteConnectError(message='', *, hint=None, code=None, query=None, **details)`: Another computer couldn't be read: the connection, the sign-in or the session failed, and nothing from it was stored. `reason` is the short name PowerShell gives the failure, such as `ServerNotTrusted`.
 - class `SourceReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more sources on a Linux or macOS computer couldn't be read (the journal, a log file, the unified log or the process list). Rows from the other sources were stored. `sources` maps each failed source to its status.
 
 ### `cindertrace.schema`

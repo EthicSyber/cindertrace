@@ -7,15 +7,17 @@
 
 `cindertrace collect` reads a computer's own logs on demand into a local lab store, so the lab runs the same
 pipe-style hunts over them that you write for Defender or Sentinel. Each collector runs on the computer it
-reads, installs nothing and only reads.
+reads, installs nothing and only reads. On Windows it can also read other computers.
 
 | Command | Reads | Into |
 |---|---|---|
 | `collect windows` | event log channels | `WindowsEvent` |
+| `collect windows --computer NAME` | the same, on another Windows computer | `WindowsEvent` |
 | `collect linux` | the journal (or syslog text files), and running processes | `Syslog`, `DeviceProcessEvents` |
 | `collect macos` | the unified log, and running processes | `Syslog`, `DeviceProcessEvents` |
 
-Windows is sections 1 to 6; [Linux and macOS](#linux-and-macos) are sections 7 to 12.
+Windows is sections 1 to 6; [Linux and macOS](#linux-and-macos) are sections 7 to 12;
+[another Windows computer](#another-windows-computer), with a test lab on a VM, is sections 13 to 17.
 
 # Windows
 
@@ -364,13 +366,134 @@ in the `systemd-journal` or `adm` group reads it all. Without root, processes of
 On macOS, `log show` over a long window is slow: start with `--since 1h` or a `--subsystem`, and raise
 `--timeout` for longer windows. Messages the system marks private show as `<private>`.
 
-## 12. What has been tested where
+## 12. What has been tested on Linux and macOS
 
 The script runs in CI on every push under four POSIX shells and four versions of `awk`, against stand-in
 reading commands (`tests/collect_unix/fake_host.sh`) that serve fixed journal, unified log and `ps`
 output. That covers its argument checks, filters, limits, escaping, statuses and output format. Two more CI
 jobs run it against the real computer: one on Ubuntu (journal and processes) and one on macOS (unified log
 and processes).
+
+# Another Windows computer
+
+`--computer` reads another Windows computer over PowerShell remoting, the way Windows administrators already
+run commands on other machines:
+
+```powershell
+cindertrace collect windows --computer LAB-VM --user LAB-VM\ct_reader --channel Security --channel System --since 1d
+cindertrace lab examples/windows_hunts.py:failed_logons --sqlite collected.db
+```
+
+It starts from a Windows computer. Only read computers you own or are allowed to read: remote collection
+signs in over the network, and security tools notice it.
+
+## 13. What happens when you run it
+
+1. **Everything is checked first**: the names, then the same limits as a local run. With `--user` you are
+   asked for the password once. It is never stored, and never on a command line: it goes to PowerShell
+   through a pipe.
+2. **One session opens to the computer.** The collector script is sent over it and runs there in memory. No
+   file is copied to the computer and nothing is installed. The script itself is the one a local run uses, so
+   it only calls `Get-WinEvent`.
+3. **The events come back** as the same JSON lines, are checked the same way, and go into the store on the
+   computer you ran the command on.
+4. **The session closes.** The other computer's own logs will show the sign-in and the script, as they should.
+
+Repeat `--computer` for more (up to 32); they are read one after another. One that can't be reached doesn't
+stop the others. A refused sign-in does stop the run, because repeating it could lock the account.
+
+| Your computers | Use |
+|---|---|
+| in the same domain | `--computer NAME`; you connect as yourself |
+| not in a domain, such as a VM at home | `--user` as well, and the setup in section 14 |
+| over HTTPS | `--use-ssl`; the computer needs an HTTPS listener and a certificate this computer trusts |
+
+Execution policy applies to script files, so it is checked on the computer you run the command on. The other
+computer receives commands over its session, not a file, so its own policy doesn't come into it. Who may
+connect is what protects it.
+
+From Python: `collect_windows(store, ["Security"], computer="LAB-VM", user=r"LAB-VM\ct_reader", password=...)`.
+
+## 14. A test lab on a VM
+
+You need a Windows computer and a Windows VM that can reach each other. Neither has to be a work machine, and
+the scripts refuse to change a computer that is joined to a domain. They are in `scripts/windows` of the
+repository (**Code > Download ZIP** on GitHub gets them without git).
+
+| Script | Where | What it does |
+|---|---|---|
+| `setup_target.ps1` | the VM, once, as administrator | makes the account `ct_reader`, which can only connect and read logs; turns on remoting for the VM's own subnet; records logons and new processes |
+| `setup_controller.ps1` | your computer, once, as administrator | adds the VM to TrustedHosts and checks that it answers |
+| `make_test_activity.ps1` | the VM, whenever you like, as administrator | makes 6 failed logons and one new service, all harmless |
+| `collect_and_hunt.ps1` | your computer | collects from this computer and the VM, then runs the example hunts |
+
+Windows doesn't run scripts until you allow it. To allow them in one PowerShell window only, then unblock the
+downloaded files:
+
+```powershell
+Set-ExecutionPolicy -Scope Process RemoteSigned
+Get-ChildItem .\scripts\windows\*.ps1 | Unblock-File
+```
+
+**In the VM**, in Windows PowerShell as administrator. Take a snapshot of the VM first if you can. It asks you
+to choose a password and ends by printing the VM's name and address:
+
+```powershell
+.\scripts\windows\setup_target.ps1
+.\scripts\windows\make_test_activity.ps1
+```
+
+**On your computer**, in Windows PowerShell as administrator, once:
+
+```powershell
+.\scripts\windows\setup_controller.ps1 -Computer LAB-VM
+```
+
+**Then collect and hunt**, with cindertrace installed:
+
+```powershell
+.\scripts\windows\collect_and_hunt.ps1 -Computer LAB-VM -User LAB-VM\ct_reader -Since 2h
+```
+
+`failed_logons` should show `ct_nobody` and `new_services` should show `cindertrace-lab-test`, both on the VM.
+Without `-Computer` the script reads only this computer, which needs no setup at all. If the VM's name isn't
+found, use its IP address in its place after `-Computer`, and keep its name in `-User`.
+
+**To put everything back:** `setup_target.ps1 -Undo` in the VM and `setup_controller.ps1 -Computer LAB-VM -Undo`
+on your computer.
+
+## 15. What the setup changes, and why it is limited
+
+- **The account isn't an administrator.** It is in two built-in groups: Remote Management Users (may connect)
+  and Event Log Readers (may read logs, Security included).
+- **Only the VM's own subnet can connect.** The firewall rules for remoting are narrowed to it.
+- **TrustedHosts holds the names you gave, never `*`.** Outside a domain, a listed computer isn't asked to
+  prove who it is, so keep the list to your own test machines. PowerShell remoting encrypts what it sends
+  after sign-in, over HTTP too.
+- **`setup_target.ps1` saves what was there** in `C:\ProgramData\cindertrace-lab` before it changes anything,
+  and `-Undo` puts it back.
+
+## 16. When connecting doesn't work
+
+A failed connection is a `remote_connect` error with a hint. Its `reason` is PowerShell's own name for it.
+
+| `reason` | What it means | What to do |
+|---|---|---|
+| `AccessDenied`, `LogonFailure` | wrong name or password, or the account may not connect | write a local account as `LAB-VM\ct_reader`; run `setup_target.ps1` on the VM |
+| `ServerNotTrusted`, `CannotUseIPAddress` | outside a domain, and not in TrustedHosts | run `setup_controller.ps1`, and use `--user` |
+| `CannotConnect`, `NetworkPathNotFound`, `ComputerNotFound`, `WinRMOperationTimeout` | it doesn't answer | is it on, on the same network, and set up? `Test-WSMan LAB-VM` tries the connection alone |
+| `12175` | the HTTPS certificate isn't trusted here | trust the certificate; there is no option to skip the check |
+| `ConnectionLost` | it dropped part way | nothing from that computer was stored; run it again |
+
+`collector_blocked` is about the computer you ran the command on: PowerShell refused the script there.
+
+## 17. What has been tested for remote collection
+
+The remoting script runs in CI under PowerShell 7, over a real remoting session into a second process on the
+same computer, with a stand-in `Get-WinEvent`. A separate workflow, `windows-remote.yml`, does it for real on a
+Windows Server machine: it runs `setup_target.ps1`, connects as the account that makes, finds the test
+activity, and undoes the setup. Two separate computers, Windows 10 or 11 as the target, a domain and
+`--use-ssl` are checked by hand.
 
 <!-- cindertrace:footer -->
 <p align="center"><img src="images/headers/footer.svg" alt="" width="100%"></p>

@@ -195,7 +195,7 @@ in [the quick start](docs/QUICKSTART.md#3-write-a-hunt-in-python).
 | **Hearth** | Every result is one: filter, group, pivot, merge, save | [Cookbook: Hearth](docs/COOKBOOK.md#hearth) |
 | **Sign-in** | Microsoft Entra ID with the standard library; browser, device code or secret | [Reference: Azure](docs/REFERENCE.md#9-azure-sign-in-clusters-and-tenants) |
 | **Hunt library** | Twenty-eight ready hunts for email, mailboxes, endpoint and identity, and pivots from one to the next | [below](#hunt-library) |
-| **Collection** | Reads a computer's logs on demand into the lab: Windows event logs as `WindowsEvent`, Linux and macOS logs as `Syslog` and running processes as `DeviceProcessEvents`; read-only, nothing installed | [COLLECT.md](docs/COLLECT.md) |
+| **Collection** | Reads a computer's logs on demand into the lab: Windows event logs as `WindowsEvent`, Linux and macOS logs as `Syslog` and running processes as `DeviceProcessEvents`; read-only, nothing installed; other Windows computers too, with `--computer` | [COLLECT.md](docs/COLLECT.md) |
 | **CLI** | `show`, `check`, `lab`, `run`, `login`, `schema`, `adx`, `csv`, `collect` | [CLI.md](docs/CLI.md) |
 
 ## Hunt library
@@ -262,7 +262,7 @@ src/cindertrace/
   auth.py         Microsoft sign-in: browser (PKCE), device code, client secret; token cache
   errors.py       CinderException and the error tree, reading engine error responses
   envfile.py      settings files (.env): load_env, shell export, settings check
-  collect/        on-demand host collection: windows.py + collect_windows.ps1, unix.py + collect_unix.sh
+  collect/        on-demand host collection: windows.py + collect_windows.ps1 (and _remote), unix.py + collect_unix.sh
   engine/         LabEngine (local.py + lab_functions.py), DefenderEngine, LogAnalyticsEngine,
                   KustoEngine (REST), KustoLoader (uploads lab data to a test database)
   lab/            LabStore, SqliteStore, CSV mapping, fake data, scenarios

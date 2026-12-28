@@ -1,4 +1,4 @@
-"""Collect Windows event logs from this computer into a lab store, as ``WindowsEvent`` rows.
+"""Collect Windows event logs from this computer, or another one, into a lab store, as ``WindowsEvent`` rows.
 
 Nothing is installed and nothing on the computer changes. cindertrace runs the PowerShell script that
 ships next to this module (``collect_windows.ps1``), which reads the requested channels with
@@ -13,12 +13,19 @@ event's XML into a row, and stores the rows::
         report = collect_windows(store, ["Security", "System"], since="1d", event_ids=[4624, 4625])
     print(report.summary())
 
+With ``computer=`` the same script runs on another computer over PowerShell remoting, in memory, and its
+output comes back here (``collect_windows_remote.ps1`` opens the session)::
+
+    collect_windows(store, ["Security"], since="1d", computer="LAB-VM", user=r"LAB-VM\\ct_reader", password=...)
+
 Collected events are work data: they stay in the local store (``*.db`` and lab folders are git-ignored).
 """
 from __future__ import annotations
 
+import base64
 import dataclasses
 import datetime as _dt
+import ipaddress
 import os
 import pathlib
 import re
@@ -28,17 +35,21 @@ from typing import Any, Iterable, Iterator
 
 from ..errors import (
     ChannelReadError, CollectError, CollectorBlockedError, CollectorOutputError, CollectorUnavailableError,
+    RemoteConnectError,
 )
 from ._runner import MAX_LINE_BYTES, records, run_streaming
 
 __all__ = [
-    "SCRIPT", "CollectRequest", "ChannelResult", "CollectResult", "parse_since", "find_powershell",
+    "SCRIPT", "REMOTE_SCRIPT", "CollectRequest", "RemoteTarget", "build_remote_command", "ChannelResult", "CollectResult", "parse_since", "find_powershell",
     "build_command", "run_collector", "read_output", "read_output_file", "event_to_row", "store_events",
     "collect_windows", "raise_for_channels",
 ]
 
 PROTOCOL = 1
 SCRIPT = pathlib.Path(__file__).with_name("collect_windows.ps1")
+REMOTE_SCRIPT = pathlib.Path(__file__).with_name("collect_windows_remote.ps1")
+COMPUTER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}\Z")
+USER_PATTERN = re.compile(r"[\w.][\w .@$\\-]{0,255}\Z")
 CHANNEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._/-]{0,254}\Z")
 MAX_CHANNELS = 16
 MAX_EVENT_IDS = 20
@@ -142,6 +153,41 @@ class CollectRequest:
         return args
 
 
+@dataclasses.dataclass(frozen=True)
+class RemoteTarget:
+    """Another Windows computer to read over PowerShell remoting: its name or IPv4 address, and optionally
+    the account to connect with (``LAB-VM\\ct_reader``) and its password. Without ``user`` the connection
+    uses the account you are signed in with. ``use_ssl`` connects over HTTPS (port 5986)."""
+
+    computer: str
+    user: str = ""
+    password: str = dataclasses.field(default="", repr=False)
+    use_ssl: bool = False
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.computer, str) or not COMPUTER_PATTERN.match(self.computer):
+            raise _bad_request(f"Not a computer name: {self.computer!r}. Use a name or an IPv4 address.")
+        if self.user and not USER_PATTERN.match(self.user):
+            raise _bad_request(f"Not an account name: {self.user!r}. Write it as COMPUTER\\name or name@domain.")
+        if self.user and not self.password:
+            raise _bad_request("An account needs its password; Windows doesn't allow remoting with a blank one.")
+        if self.password and not self.user:
+            raise _bad_request("A password was given without an account name.")
+        if not self.user:
+            try:
+                ipaddress.ip_address(self.computer)
+            except ValueError:
+                pass
+            else:
+                raise _bad_request("Connecting to an IP address needs an account: add --user, or use the "
+                                   "computer's name.")
+
+    @property
+    def stdin_line(self) -> bytes | None:
+        """The password as the script reads it from standard input, or None without one."""
+        return base64.b64encode(self.password.encode("utf-8")) if self.password else None
+
+
 def find_powershell(explicit: str | os.PathLike[str] | None = None) -> str:
     """The PowerShell to run: ``explicit`` (an absolute path) if given, else Windows PowerShell at its fixed
     place under ``%SystemRoot%``. PATH is never searched, so another program named powershell can't stand in."""
@@ -155,7 +201,8 @@ def find_powershell(explicit: str | os.PathLike[str] | None = None) -> str:
         return str(path)
     if sys.platform != "win32":
         raise CollectorUnavailableError(
-            f"`collect windows` reads this computer's Windows event logs, and this computer runs {sys.platform}.",
+            "`collect windows` starts from a Windows computer, to read its own Windows event logs or another "
+            f"computer's; this one runs {sys.platform}.",
             collector="windows")
     root = os.environ.get("SystemRoot") or r"C:\Windows"
     path = pathlib.Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -172,6 +219,19 @@ def build_command(request: CollectRequest, powershell: str, script: str | os.Pat
     ``script`` defaults to the collector that ships with cindertrace (``SCRIPT``)."""
     return [str(powershell), "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(script or SCRIPT),
             *request.script_arguments()]
+
+
+def build_remote_command(request: CollectRequest, target: RemoteTarget, powershell: str) -> list[str]:
+    """The command that reads ``target``, as a list. The password is never in it: it goes to the script's
+    standard input (``target.stdin_line``)."""
+    args = ["-ComputerName", target.computer]
+    if target.user:
+        args += ["-UserName", target.user]
+    if target.use_ssl:
+        args.append("-UseSsl")
+    command = build_command(request, powershell, REMOTE_SCRIPT)
+    at = command.index(str(REMOTE_SCRIPT)) + 1
+    return command[:at] + args + command[at:]
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -319,10 +379,35 @@ def _records(lines: Iterable[bytes | str], source: str) -> Iterator[tuple[int, A
     return records(lines, source, "windows")
 
 
+_NOT_REACHED = ("Check the name, that the computer is on and on this network, and that remoting is turned on there "
+                "(scripts/windows/setup_target.ps1 does that on a test machine). `Test-WSMan NAME` tries it alone.")
+_NOT_TRUSTED = ("Outside a domain, this computer must list the other one in TrustedHosts "
+                "(scripts/windows/setup_controller.ps1 adds it) or connect with --use-ssl. Both need --user.")
+_CONNECT_HINTS = {  # by the first part of PowerShell's error ID
+    "AccessDenied": "Either the user name or password is wrong, or the account may not connect. It must be in the "
+                    "computer's Remote Management Users group (or an administrator). Write a local account as "
+                    "COMPUTER\\name.",
+    "LogonFailure": "The user name or password is wrong. Write a local account as COMPUTER\\name.",
+    "ServerNotTrusted": _NOT_TRUSTED, "WorkgroupCannotUseKerberos": _NOT_TRUSTED,
+    "ExplicitCredentialsRequired": _NOT_TRUSTED, "CannotUseIPAddress": _NOT_TRUSTED,
+    "AuthenticationFailed": _NOT_TRUSTED,
+    "NetworkPathNotFound": _NOT_REACHED, "ComputerNotFound": _NOT_REACHED, "CannotConnect": _NOT_REACHED,
+    "WinRMOperationTimeout": _NOT_REACHED, "URLNotAvailable": _NOT_REACHED,
+    "12175": "The computer's HTTPS certificate isn't trusted here, or its name doesn't match. cindertrace has no "
+             "option to skip that check.",
+    "ConnectionLost": "The connection dropped part way and nothing from that computer was stored. Try again.",
+}
+
+
 def _raise_script_error(error: dict[str, Any]) -> None:
     code, message = error.get("code"), str(error.get("message") or "(no message)")
     if code == "bad_request":
         raise _bad_request(f"The collector refused the request: {message}")
+    if code == "connect":
+        reason = str(error.get("reason") or "")
+        hint = _CONNECT_HINTS.get(reason, "")
+        raise RemoteConnectError(f"Couldn't read the other computer: {message}", hint=hint or None,
+                                 collector="windows", reason=reason)
     if code == "unsupported":
         raise CollectorUnavailableError(message, collector="windows")
     raise CollectError(f"The collector failed: {message}", collector="windows")
@@ -351,9 +436,10 @@ def read_output_file(path: str | os.PathLike[str]) -> CollectResult:
         raise CollectError(f"Can't read {str(p)!r}: {e.strerror or e}", collector="windows", path=str(p)) from None
 
 
-def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT) -> CollectResult:
+def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT, *,
+                  stdin_line: bytes | None = None) -> CollectResult:
     """Run the collector and read its output as it arrives. The process is stopped once ``timeout`` seconds
-    pass; standard input is closed, so it can never wait for a person."""
+    pass. Standard input is closed (after ``stdin_line``, if given), so it can never wait for a person."""
     reader = _OutputReader("the collector's output")
 
     def consume(lines: Iterator[bytes]) -> None:
@@ -362,7 +448,7 @@ def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT) -> Colle
             if reader.error:
                 break
 
-    finished = run_streaming(command, timeout, consume, collector="windows")
+    finished = run_streaming(command, timeout, consume, collector="windows", stdin_line=stdin_line)
     if reader.error:
         _raise_script_error(reader.error)
     if not reader.result.complete:
@@ -525,16 +611,27 @@ def store_events(store: Any, result: CollectResult) -> CollectResult:
 def collect_windows(store: Any, channels: Iterable[str], since: str | _dt.datetime = "1d", *,
                     max_events: int = DEFAULT_MAX_EVENTS, event_ids: Iterable[int] = (),
                     timeout: float = DEFAULT_TIMEOUT, powershell: str | None = None,
-                    raise_on_channel_error: bool = False) -> CollectResult:
+                    raise_on_channel_error: bool = False, computer: str | None = None, user: str = "",
+                    password: str = "", use_ssl: bool = False) -> CollectResult:
     """Read Windows event log channels on this computer into ``store`` as ``WindowsEvent`` rows.
+
+    With ``computer``, read that computer instead, over PowerShell remoting, as you or as ``user`` with
+    ``password`` (see :class:`RemoteTarget`). A failed connection raises :class:`RemoteConnectError`.
 
     ``since`` is ``"12h"``-style or an ISO 8601 time (or a datetime). Every value is checked before anything
     runs. Channels that couldn't be read are listed in ``result.failed`` (or raise
     :class:`ChannelReadError` with ``raise_on_channel_error=True``, after the others are stored)."""
     start = since if isinstance(since, _dt.datetime) else parse_since(since)
     request = CollectRequest(tuple(channels), start, max_events, tuple(event_ids))
-    command = build_command(request, find_powershell(powershell))
-    result = store_events(store, run_collector(command, timeout))
+    if computer is None:
+        if user or password or use_ssl:
+            raise _bad_request("user, password and use_ssl need computer.")
+        result = run_collector(build_command(request, find_powershell(powershell)), timeout)
+    else:
+        target = RemoteTarget(computer, user, password, use_ssl)
+        result = run_collector(build_remote_command(request, target, find_powershell(powershell)), timeout,
+                               stdin_line=target.stdin_line)
+    store_events(store, result)
     if raise_on_channel_error:
         raise_for_channels(result)
     return result

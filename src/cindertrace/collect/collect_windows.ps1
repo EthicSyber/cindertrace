@@ -258,5 +258,6 @@ function Invoke-Collector {
 # Run, unless the file is dot-sourced to load the functions on their own.
 if ($MyInvocation.InvocationName -ne '.') {
     Invoke-Collector -Channel $Channel -StartUtc $StartUtc -MaxEvents $MaxEvents -EventId $EventId
-    exit $script:ExitCode
+    # Sent to another computer it isn't a file, and `exit` there would close the session under the output.
+    if ($PSCommandPath) { exit $script:ExitCode }
 }

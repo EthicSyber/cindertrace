@@ -47,7 +47,7 @@ parameters it needs if you leave one out.
 | [`adx upload`](#cindertrace-adx-upload) | generate a lab (timestamps relative to now) and upload it as tables |
 | [`adx tables`](#cindertrace-adx-tables) | list the tables cindertrace uploaded |
 | [`adx drop`](#cindertrace-adx-drop) | drop every table cindertrace uploaded (nothing else) |
-| [`collect windows`](#cindertrace-collect-windows) | read this computer's Windows event logs into WindowsEvent |
+| [`collect windows`](#cindertrace-collect-windows) | read Windows event logs, on this computer or others, into WindowsEvent |
 | [`collect linux`](#cindertrace-collect-linux) | read this Linux computer's journal or syslog files and running processes |
 | [`collect macos`](#cindertrace-collect-macos) | read this Mac's unified log and running processes |
 | [`csv`](#cindertrace-csv) | preview how a CSV maps onto a table |
@@ -418,7 +418,7 @@ cindertrace adx drop
 
 ### `cindertrace collect windows`
 
-Read this computer's Windows event logs into WindowsEvent.
+Read Windows event logs, on this computer or others, into WindowsEvent.
 
 Reads Windows event log channels on this computer into the `WindowsEvent` table of a local
 lab store (`collected.db` unless you name one), then the lab runs hunts over them. Nothing is
@@ -428,11 +428,14 @@ Events already stored are skipped. A channel that can't be read is reported afte
 are stored. [COLLECT.md](COLLECT.md) explains the script and its output.
 
 ```
-cindertrace collect windows [-h] [--channel NAME] [--since SINCE] [--event-id ID] [--max-events MAX_EVENTS] [--timeout TIMEOUT] [--sqlite FILE | --save DIR] [--from-file FILE] [--powershell PATH] [--dry-run] [--env-file PATH]
+cindertrace collect windows [-h] [--computer NAME] [--user NAME] [--use-ssl] [--channel NAME] [--since SINCE] [--event-id ID] [--max-events MAX_EVENTS] [--timeout TIMEOUT] [--sqlite FILE | --save DIR] [--from-file FILE] [--powershell PATH] [--dry-run] [--env-file PATH]
 ```
 
 | Option | Meaning |
 |---|---|
+| `--computer NAME` | read this computer instead, over PowerShell remoting: a name or IPv4 address (repeat for more, up to 32; they are read one after another) (repeatable) |
+| `--user NAME` | the account to connect with, such as LAB-VM\ct_reader; its password is asked for and never stored (default: the account you are signed in with) |
+| `--use-ssl` | connect over HTTPS; the computer's certificate must be trusted here |
 | `--channel NAME` | a channel to read, such as Security, System or Microsoft-Windows-Sysmon/Operational (repeat for more, up to 16) (repeatable) |
 | `--since SINCE` | how far back: 30m, 12h, 7d, 1d12h, or an ISO 8601 time (default 1d) |
 | `--event-id ID` | only this event ID (repeat for more, up to 20) (repeatable) |

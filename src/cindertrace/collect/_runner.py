@@ -1,7 +1,7 @@
 """Running a collector program and reading its JSON lines: shared by every collector.
 
-The program starts from an argument list (never through a shell), with standard input closed and a time
-limit. Its output is read line by line as it arrives; standard error is drained all the time (so a full
+The program starts from an argument list (never through a shell), with a time limit and standard
+input closed (or holding one line the caller gives it). Its output is read line by line as it arrives; standard error is drained all the time (so a full
 pipe can't stall the program) and kept, up to a limit, for error messages.
 """
 from __future__ import annotations
@@ -64,12 +64,14 @@ def records(lines: Iterable[bytes | str], source: str, collector: str,
 
 
 def run_streaming(command: list[str], timeout: float, consume: Callable[[Iterator[bytes]], None], *,
-                  collector: str, env: Mapping[str, str] | None = None) -> Finished:
+                  collector: str, env: Mapping[str, str] | None = None,
+                  stdin_line: bytes | None = None) -> Finished:
     """Run ``command`` and pass its standard output, line by line, to ``consume``.
 
     The program (and, on Linux and macOS, every process it started) is stopped once ``timeout`` seconds
     pass, and :class:`CollectTimeoutError` is raised. A :class:`CollectError` raised by ``consume`` stops
-    the program and is raised once it has ended. ``env`` replaces the environment when given."""
+    the program and is raised once it has ended. ``env`` replaces the environment when given. ``stdin_line``
+    is written to standard input, which is then closed; without it standard input is closed from the start."""
     if not isinstance(command, list) or not command or not all(isinstance(part, str) for part in command):
         raise CollectError("The command must be a list of strings.", code="collect_bad_request", collector=collector)
     if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not 1 <= timeout <= MAX_TIMEOUT:
@@ -79,8 +81,8 @@ def run_streaming(command: list[str], timeout: float, consume: Callable[[Iterato
     options: dict[str, Any] = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if windows \
         else {"start_new_session": True}
     try:
-        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                shell=False, env=dict(env) if env is not None else None, **options)
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL if stdin_line is None else subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=False, env=dict(env) if env is not None else None, **options)
     except OSError as e:
         raise CollectorUnavailableError(f"Couldn't start {command[0]!r}: {e.strerror or e}",
                                         collector=collector) from None
@@ -113,6 +115,12 @@ def run_streaming(command: list[str], timeout: float, consume: Callable[[Iterato
     drain_thread = threading.Thread(target=drain, daemon=True)
     timer.start()
     drain_thread.start()
+    if proc.stdin is not None:
+        try:
+            proc.stdin.write((stdin_line or b"") + b"\n")
+            proc.stdin.close()
+        except OSError:  # it ended without reading; its output and exit code say why
+            pass
     problem: CollectError | None = None
     try:
         assert proc.stdout is not None
