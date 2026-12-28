@@ -81,7 +81,8 @@ def plant_phishing_attachment(store: Any, *, seed: int = 99, at: _dt.datetime | 
             "SenderFromDomain": sender_domain, "SenderMailFromDomain": sender_domain, "SenderIPv4": "45.61.137.12",
             "RecipientEmailAddress": rcpt, "Subject": "Overdue invoice #88213 - action required",
             "EmailDirection": "Inbound", "DeliveryAction": "Delivered", "DeliveryLocation": "Inbox/folder",
-            "AttachmentCount": 1, "UrlCount": 0, "ThreatTypes": "",
+            "AttachmentCount": 1, "UrlCount": 0, "ThreatTypes": "", "To": rcpt,
+            "RecipientDomain": rcpt.split("@")[1], "IsFirstContact": 1,
             "AuthenticationDetails": '{"SPF":"softfail","DKIM":"none","DMARC":"fail"}',
         }])
         add("EmailAttachmentInfo", [{

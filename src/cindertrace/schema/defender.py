@@ -675,6 +675,7 @@ class EmailAttachmentInfo(Table):
     DetectionMethods = Column('string')
     ReportId = Column('string')
     FileExtension = Column('string')
+    AdditionalFields = Column('string')
 
 class EmailEvents(Table):
     """Microsoft 365 email delivery and blocking events."""
@@ -719,9 +720,19 @@ class EmailEvents(Table):
     AdditionalFields = Column('string')
     LatestDeliveryLocation = Column('string')
     LatestDeliveryAction = Column('string')
+    OriginalThreatTypes = Column('string')
+    OriginalDetectionMethods = Column('string')
+    OriginalConfidenceLevel = Column('string')
+    DistributionList = Column('string')
     ExchangeTransportRule = Column('string')
     ForwardingInformation = Column('string')
+    Context = Column('string')
+    To = Column('string')
+    Cc = Column('string')
+    ThreatClassification = Column('string')
+    RecipientDomain = Column('string')
     EmailSize = Column('long')
+    IsFirstContact = Column('int')
 
 class EmailPostDeliveryEvents(Table):
     """Actions on email after delivery (ZAP, manual remediation)."""
@@ -733,12 +744,16 @@ class EmailPostDeliveryEvents(Table):
     Action = Column('string')
     ActionType = Column('string')
     ActionTrigger = Column('string')
+    ApproverUpn = Column('string')
     ActionResult = Column('string')
     RecipientEmailAddress = Column('string')
     DeliveryLocation = Column('string')
     ThreatTypes = Column('string')
     DetectionMethods = Column('string')
     ReportId = Column('string')
+    SenderFromAddress = Column('string')
+    EmailDirection = Column('string')
+    SourceLocation = Column('string')
 
 class EmailUrlInfo(Table):
     """URLs in emails."""
@@ -749,6 +764,8 @@ class EmailUrlInfo(Table):
     Url = Column('string')
     UrlDomain = Column('string')
     UrlLocation = Column('string')
+    UrlChainId = Column('string')
+    UrlChainPosition = Column('int')
     ReportId = Column('string')
 
 class EntraIdSignInEvents(Table):
@@ -933,6 +950,9 @@ class UrlClickEvents(Table):
     IsClickedThrough = Column('bool')
     UrlChain = Column('string')
     ReportId = Column('string')
+    AppName = Column('string')
+    AppVersion = Column('string')
+    SourceId = Column('string')
 
 
 TABLES = [AgentsInfo, AlertEvidence, AlertInfo, CloudAppEvents, DeviceEvents, DeviceFileCertificateInfo, DeviceFileEvents, DeviceImageLoadEvents, DeviceInfo, DeviceLogonEvents, DeviceNetworkEvents, DeviceNetworkInfo, DeviceProcessEvents, DeviceRegistryEvents, EmailAttachmentInfo, EmailEvents, EmailPostDeliveryEvents, EmailUrlInfo, EntraIdSignInEvents, EntraIdSpnSignInEvents, IdentityInfo, IdentityLogonEvents, UrlClickEvents]

@@ -67,6 +67,14 @@
   setting comes from without printing values. Variables already set win over the file, and a file
   holding a secret is refused. SETUP, REFERENCE and TESTING use these instead of `set -a` and the
   PowerShell loop.
+- Schema: 20 columns Microsoft documents for the email and click tables, which the validator used to refuse
+  (now 833 columns). `EmailEvents`: `OriginalThreatTypes`, `OriginalDetectionMethods`,
+  `OriginalConfidenceLevel`, `DistributionList`, `Context`, `To`, `Cc`, `ThreatClassification`,
+  `RecipientDomain`, `IsFirstContact`. `EmailPostDeliveryEvents`: `ApproverUpn`, `SenderFromAddress`,
+  `EmailDirection`, `SourceLocation`. `UrlClickEvents`: `AppName`, `AppVersion`, `SourceId`. `EmailUrlInfo`:
+  `UrlChainId`, `UrlChainPosition`. `EmailAttachmentInfo`: `AdditionalFields`. They come from Microsoft's docs
+  and haven't been compared with a live tenant yet. The lab's fake emails fill the ones it can; the same
+  seed still gives the same data in every other column.
 
 ## 0.1.1: fixes from the first live tenant
 

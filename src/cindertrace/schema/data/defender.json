@@ -2035,6 +2035,22 @@
      "string"
     ],
     [
+     "OriginalThreatTypes",
+     "string"
+    ],
+    [
+     "OriginalDetectionMethods",
+     "string"
+    ],
+    [
+     "OriginalConfidenceLevel",
+     "string"
+    ],
+    [
+     "DistributionList",
+     "string"
+    ],
+    [
      "ExchangeTransportRule",
      "string"
     ],
@@ -2043,8 +2059,32 @@
      "string"
     ],
     [
+     "Context",
+     "string"
+    ],
+    [
+     "To",
+     "string"
+    ],
+    [
+     "Cc",
+     "string"
+    ],
+    [
+     "ThreatClassification",
+     "string"
+    ],
+    [
+     "RecipientDomain",
+     "string"
+    ],
+    [
      "EmailSize",
      "long"
+    ],
+    [
+     "IsFirstContact",
+     "int"
     ]
    ]
   },
@@ -2114,6 +2154,10 @@
     [
      "FileExtension",
      "string"
+    ],
+    [
+     "AdditionalFields",
+     "string"
     ]
    ]
   },
@@ -2139,6 +2183,14 @@
     [
      "UrlLocation",
      "string"
+    ],
+    [
+     "UrlChainId",
+     "string"
+    ],
+    [
+     "UrlChainPosition",
+     "int"
     ],
     [
      "ReportId",
@@ -2174,6 +2226,10 @@
      "string"
     ],
     [
+     "ApproverUpn",
+     "string"
+    ],
+    [
      "ActionResult",
      "string"
     ],
@@ -2195,6 +2251,18 @@
     ],
     [
      "ReportId",
+     "string"
+    ],
+    [
+     "SenderFromAddress",
+     "string"
+    ],
+    [
+     "EmailDirection",
+     "string"
+    ],
+    [
+     "SourceLocation",
      "string"
     ]
    ]
@@ -2248,6 +2316,18 @@
     ],
     [
      "ReportId",
+     "string"
+    ],
+    [
+     "AppName",
+     "string"
+    ],
+    [
+     "AppVersion",
+     "string"
+    ],
+    [
+     "SourceId",
      "string"
     ]
    ]

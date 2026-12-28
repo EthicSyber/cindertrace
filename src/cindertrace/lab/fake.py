@@ -538,6 +538,12 @@ class FakeGenerator:
                 email.delivery_action, email.threat_types = "Blocked", "Spam"
             self.u.emails.append(email)
             rows.append(self.email_row(schema, email))
+        if "IsFirstContact" in schema:  # 1 on the earliest email from a sender to a recipient, 0 after that
+            seen = set()
+            for row, e in sorted(zip(rows, self.u.emails[-count:]), key=lambda item: item[1].timestamp):
+                pair = (e.sender, e.recipient.upn)
+                row["IsFirstContact"] = int(pair not in seen)
+                seen.add(pair)
         return rows
 
     def email_row(self, schema: dict[str, Any], e: Email) -> dict[str, Any]:
@@ -558,8 +564,12 @@ class FakeGenerator:
             "LatestDeliveryAction": e.delivery_action, "EmailClusterId": self.rng.getrandbits(40),
             "BulkComplaintLevel": self.rng.randint(0, 5),
         }
-        return {c: values.get(c, self._by_type(t, c) if c not in ("SenderObjectId", "ThreatNames",
-                                                                  "DetectionMethods") else "")
+        # Filled without the random stream, so a seed keeps giving the same data in every other column.
+        fixed = {"OriginalThreatTypes": e.threat_types, "To": e.recipient.upn,
+                 "RecipientDomain": e.recipient.upn.split("@")[1], "IsFirstContact": 1}
+        return {c: fixed[c] if c in fixed else
+                values.get(c, self._by_type(t, c) if c not in ("SenderObjectId", "ThreatNames",
+                                                               "DetectionMethods") else "")
                 for c, t in schema.items()}
 
     def _rows_EmailAttachmentInfo(self, schema, count):
@@ -583,6 +593,8 @@ class FakeGenerator:
                 rows.append({c: v for c, v in {
                     "Timestamp": e.timestamp, "NetworkMessageId": e.network_message_id, "Url": url,
                     "UrlDomain": url.split("/")[2], "UrlLocation": "Body", "ReportId": str(self.u.report_id()),
+                    "UrlChainId": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{e.network_message_id} {url}")),
+                    "UrlChainPosition": 0,
                 }.items() if c in schema})
         return rows
 
@@ -597,6 +609,7 @@ class FakeGenerator:
                         "Workload": "Email", "NetworkMessageId": e.network_message_id,
                         "IPAddress": self.rng.choice(self.u.devices).ip, "IsClickedThrough": False,
                         "UrlChain": f'["{url}"]', "ReportId": str(self.u.report_id()), "ThreatTypes": "",
+                        "AppName": "Outlook", "AppVersion": "16.0.18227.20162",
                     }.items() if c in schema})
         return rows
 

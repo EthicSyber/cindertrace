@@ -11,7 +11,7 @@ Every table and column cindertrace knows, generated from `schema/data/defender.j
 Import a table with `from cindertrace.schema.defender import DeviceProcessEvents`; columns are
 attributes (`DeviceProcessEvents.FileName`).
 
-23 tables, 813 columns.
+23 tables, 833 columns.
 
 - [AgentsInfo](#agentsinfo) (35 columns)
 - [AlertEvidence](#alertevidence) (43 columns)
@@ -27,15 +27,15 @@ attributes (`DeviceProcessEvents.FileName`).
 - [DeviceNetworkInfo](#devicenetworkinfo) (16 columns)
 - [DeviceProcessEvents](#deviceprocessevents) (68 columns)
 - [DeviceRegistryEvents](#deviceregistryevents) (43 columns)
-- [EmailAttachmentInfo](#emailattachmentinfo) (16 columns)
-- [EmailEvents](#emailevents) (42 columns)
-- [EmailPostDeliveryEvents](#emailpostdeliveryevents) (12 columns)
-- [EmailUrlInfo](#emailurlinfo) (6 columns)
+- [EmailAttachmentInfo](#emailattachmentinfo) (17 columns)
+- [EmailEvents](#emailevents) (52 columns)
+- [EmailPostDeliveryEvents](#emailpostdeliveryevents) (16 columns)
+- [EmailUrlInfo](#emailurlinfo) (8 columns)
 - [EntraIdSignInEvents](#entraidsigninevents) (48 columns)
 - [EntraIdSpnSignInEvents](#entraidspnsigninevents) (24 columns)
 - [IdentityInfo](#identityinfo) (46 columns)
 - [IdentityLogonEvents](#identitylogonevents) (28 columns)
-- [UrlClickEvents](#urlclickevents) (12 columns)
+- [UrlClickEvents](#urlclickevents) (15 columns)
 
 ## AgentsInfo
 
@@ -736,6 +736,7 @@ Files attached to emails.
 | `DetectionMethods` | string |
 | `ReportId` | string |
 | `FileExtension` | string |
+| `AdditionalFields` | string |
 
 ## EmailEvents
 
@@ -782,9 +783,19 @@ Microsoft 365 email delivery and blocking events.
 | `AdditionalFields` | string |
 | `LatestDeliveryLocation` | string |
 | `LatestDeliveryAction` | string |
+| `OriginalThreatTypes` | string |
+| `OriginalDetectionMethods` | string |
+| `OriginalConfidenceLevel` | string |
+| `DistributionList` | string |
 | `ExchangeTransportRule` | string |
 | `ForwardingInformation` | string |
+| `Context` | string |
+| `To` | string |
+| `Cc` | string |
+| `ThreatClassification` | string |
+| `RecipientDomain` | string |
 | `EmailSize` | long |
+| `IsFirstContact` | int |
 
 ## EmailPostDeliveryEvents
 
@@ -798,12 +809,16 @@ Actions on email after delivery (ZAP, manual remediation).
 | `Action` | string |
 | `ActionType` | string |
 | `ActionTrigger` | string |
+| `ApproverUpn` | string |
 | `ActionResult` | string |
 | `RecipientEmailAddress` | string |
 | `DeliveryLocation` | string |
 | `ThreatTypes` | string |
 | `DetectionMethods` | string |
 | `ReportId` | string |
+| `SenderFromAddress` | string |
+| `EmailDirection` | string |
+| `SourceLocation` | string |
 
 ## EmailUrlInfo
 
@@ -816,6 +831,8 @@ URLs in emails.
 | `Url` | string |
 | `UrlDomain` | string |
 | `UrlLocation` | string |
+| `UrlChainId` | string |
+| `UrlChainPosition` | int |
 | `ReportId` | string |
 
 ## EntraIdSignInEvents
@@ -1010,6 +1027,9 @@ Safe Links clicks from email, Teams and Office apps.
 | `IsClickedThrough` | bool |
 | `UrlChain` | string |
 | `ReportId` | string |
+| `AppName` | string |
+| `AppVersion` | string |
+| `SourceId` | string |
 
 # Windows event tables
 
