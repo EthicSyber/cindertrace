@@ -7,7 +7,7 @@
 
 <!-- cindertrace:badges -->
 <p align="center">
-  <a href="https://pypi.org/project/cindertrace/"><img alt="PyPI: v0.1.1" src="docs/images/badges/pypi.svg" height="28"></a>
+  <a href="https://pypi.org/project/cindertrace/"><img alt="PyPI: v0.2.0" src="docs/images/badges/pypi.svg" height="28"></a>
   <a href="https://pypi.org/project/cindertrace/"><img alt="Python: 3.10 – 3.14" src="docs/images/badges/python.svg" height="28"></a>
   <a href="#what-it-gives-you"><img alt="dependencies: none" src="docs/images/badges/dependencies.svg" height="28"></a>
   <a href="LICENSE"><img alt="licence: MIT" src="docs/images/badges/licence.svg" height="28"></a>
@@ -238,7 +238,7 @@ The lab is only useful if it gives Kusto's answers, so the tests compare the two
 |---|---|---|
 | Offline | the whole library, the lab, sign-in and the REST engines against fake servers | passing |
 | Azure Data Explorer | 44 single-feature queries and the first 15 hunts, in the lab and on a real cluster, compared | 44/44 and 15/15 match |
-| Defender XDR tenant | sign-in, schema drift, every hunt, the same 44 comparisons | next |
+| Defender XDR tenant | sign-in, schema drift, every hunt whose tables the tenant has, the same 44 comparisons | run for 0.1.1; for 0.2.0 the schema check passed again, and 22 of 28 hunts ran without errors, 6 skipped (tables not in the tenant) |
 
 Every difference the real cluster turned up is fixed in the lab and kept as an offline test. The
 Kusto behaviours worth knowing are listed in [the reference](docs/REFERENCE.md#10-kusto-behaviours-the-lab-copies);
@@ -304,8 +304,10 @@ The header and footer on each doc come from `python scripts/doc_headers.py`.
 
 ## Status
 
-Version 0.1.1 on PyPI, in active development. Tested against a free Azure Data Explorer cluster
-(every parity case and hunt) and a live Defender tenant.
+Version 0.2.0 on PyPI, in active development. Tested against a free Azure Data Explorer cluster
+(the 44 comparisons and the first 15 hunts) and a live Defender tenant. The 13 hunts added in 0.2.0
+are tested in the lab. For 0.2.0, 22 of the 28 hunts ran on a live Defender tenant without errors; the
+other 6 were skipped because it doesn't have their tables. What changed is in the [changelog](CHANGELOG.md).
 
 ## Licence and credit
 

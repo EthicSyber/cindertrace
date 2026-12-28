@@ -90,8 +90,9 @@ only work once the repository is public, which is why step 2 comes first.
 
 1. Make sure `CHANGELOG.md` describes the release, and that the version in `pyproject.toml` and
    `src/cindertrace/__init__.py` is the one you want (a test fails if they differ). Then run
-   `python scripts/doc_headers.py` so the README's PyPI badge shows the new version (CI fails until
-   it does), and commit.
+   `python scripts/make_reference.py` (the version in `API.md` and `CLI.md`) and
+   `python scripts/doc_headers.py` (the README's PyPI badge), update the version under **Status** in
+   the README, and commit. CI fails until the generated files are current.
 2. Tag and push:
 
    ```bash

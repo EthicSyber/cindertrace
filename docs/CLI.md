@@ -5,7 +5,7 @@
 
 # cindertrace command reference
 
-Version 0.1.1. The command list and options are generated from the CLI itself by
+Version 0.2.0. The command list and options are generated from the CLI itself by
 `scripts/make_reference.py`; the examples and notes are maintained there too.
 
 ```
