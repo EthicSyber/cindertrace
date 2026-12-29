@@ -390,8 +390,8 @@ signs in over the network, and security tools notice it.
 ## 13. What happens when you run it
 
 1. **Everything is checked first**: the names, then the same limits as a local run. With `--user` you are
-   asked for the password once. It is never stored, and never on a command line: it goes to PowerShell
-   through a pipe.
+   asked for the password once. It is never stored, and never on a command line: it goes to the one
+   PowerShell process that connects, in its environment, and is removed from there as the script starts.
 2. **One session opens to the computer.** The collector script is sent over it and runs there in memory. No
    file is copied to the computer and nothing is installed. The script itself is the one a local run uses, so
    it only calls `Get-WinEvent`.

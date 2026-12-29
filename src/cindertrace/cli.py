@@ -255,7 +255,7 @@ def _collect_remote(args: argparse.Namespace, request: Any) -> int:
             for part in cw.build_remote_command(request, target, powershell):
                 Terminal.write(f"  {part}")
         if args.user:
-            Terminal.write(f"The password for {args.user} would be asked for once and passed on standard input.", dim=True)
+            Terminal.write(f"The password for {args.user} would be asked for once and given only to that process, never on its command line.", dim=True)
         Terminal.write("Nothing was run and no connection was made.", dim=True)
         return 0
     powershell = cw.find_powershell(args.powershell)
@@ -274,7 +274,7 @@ def _collect_remote(args: argparse.Namespace, request: Any) -> int:
                        dim=True, file=sys.stderr)
         try:
             result = cw.run_collector(cw.build_remote_command(request, target, powershell), args.timeout,
-                                      stdin_line=target.stdin_line)
+                                      env=target.environment())
         except CollectError as e:
             if len(computers) == 1:
                 raise

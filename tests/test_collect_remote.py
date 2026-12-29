@@ -2,7 +2,6 @@
 script (over a real PowerShell remoting session into a second local process) and the test-machine scripts."""
 from __future__ import annotations
 
-import base64
 import datetime as dt
 import getpass
 import json
@@ -21,7 +20,7 @@ from cindertrace.errors import ChannelReadError, CollectError, RemoteConnectErro
 from cindertrace.lab import LabStore, SqliteStore
 
 from . import windows_samples as ws
-from .test_collect_windows import ROOT, _iso, _now, _program, _pwsh, _run_output, _sample_events, needs_pwsh
+from .test_collect_windows import ROOT, _iso, _now, _pwsh, _run_output, _sample_events, needs_pwsh
 
 FAKE_REMOTE = pathlib.Path(__file__).resolve().parent / "collect_windows" / "fake_remote.ps1"
 SCRIPTS = ROOT / "scripts" / "windows"
@@ -53,8 +52,10 @@ def test_target_needs_user_and_password_together():
         RemoteTarget("LAB-VM", password="x")
     with pytest.raises(CollectError, match="IP address needs an account"):
         RemoteTarget("192.0.2.10")
-    assert RemoteTarget("192.0.2.10", "reader", "x").stdin_line == b"eA=="
-    assert RemoteTarget("srv01.contoso.local").stdin_line is None
+    with pytest.raises(CollectError, match="doesn't allow"):
+        RemoteTarget("LAB-VM", "reader", "a\0b")
+    assert RemoteTarget("192.0.2.10", "reader", "x").environment()["CINDERTRACE_REMOTE_SECRET"] == "x"
+    assert RemoteTarget("srv01.contoso.local").environment() is None
 
 
 def test_password_is_never_in_the_command_or_the_repr():
@@ -65,8 +66,9 @@ def test_password_is_never_in_the_command_or_the_repr():
                        "-ComputerName", "LAB-VM", "-UserName", r"LAB-VM\ct_reader", "-UseSsl",
                        "-Channel", "Security", "-StartUtc", "2026-12-28T12:00:00Z", "-MaxEvents", "10",
                        "-EventId", "4625"]
-    assert target.stdin_line == base64.b64encode(PASSWORD.encode())
-    assert PASSWORD not in repr(target) and target.stdin_line.decode() not in repr(target)
+    assert target.environment()["CINDERTRACE_REMOTE_SECRET"] == PASSWORD
+    assert "CINDERTRACE_REMOTE_SECRET" not in os.environ  # only the script's process gets it
+    assert PASSWORD not in repr(target)
 
 
 def test_connect_error_carries_the_reason_and_a_hint():
@@ -80,12 +82,11 @@ def test_connect_error_carries_the_reason_and_a_hint():
     assert "Test-WSMan" in info.value.hint
 
 
-def test_stdin_line_reaches_the_program(tmp_path):
-    out = "\n".join(_run_output({"System": []}))
-    command = _program(tmp_path, f"import sys\nassert sys.stdin.read() == 'c2VjcmV0\\n'\nprint({out!r})\n")
-    assert cw.run_collector(command, 60, stdin_line=b"c2VjcmV0").complete
-    early = _program(tmp_path, f"print({out!r})\n")  # a program that never reads it is fine too
-    assert cw.run_collector(early, 60, stdin_line=b"x" * 200).complete
+def test_remote_script_leaves_standard_input_alone():
+    """Under Windows PowerShell 5.1 a password sent there didn't reach the script (first real run, 2026-12-28)."""
+    code = re.sub(r"<#.*?#>", "", cw.REMOTE_SCRIPT.read_text(encoding="ascii"), flags=re.S)
+    assert "$input" not in code.lower() and "Console]::In" not in code
+    assert "SetEnvironmentVariable('CINDERTRACE_REMOTE_SECRET', $null)" in code
 
 
 def test_collect_windows_refuses_connection_options_without_a_computer():
@@ -101,11 +102,11 @@ def test_collect_windows_refuses_connection_options_without_a_computer():
 def fake_runs(monkeypatch):
     """Replaces the run: `outcomes` maps a computer to its output lines or an error to raise."""
     outcomes: dict = {}
-    calls: list[tuple[str, bytes | None]] = []
+    calls: list[tuple[str, str]] = []
 
-    def run(command, timeout, *, stdin_line=None):
+    def run(command, timeout, *, env=None):
         name = command[command.index("-ComputerName") + 1]
-        calls.append((name, stdin_line))
+        calls.append((name, env["CINDERTRACE_REMOTE_SECRET"]))
         if isinstance(outcomes[name], Exception):
             raise outcomes[name]
         return cw.read_output(outcomes[name])
@@ -130,7 +131,7 @@ def test_cli_reads_each_computer_with_one_password(tmp_path, fake_runs, capsys):
     outcomes, calls = fake_runs
     outcomes.update(VM1=_events("vm1"), VM2=_events("vm2"))
     assert main(_args(tmp_path, "VM1", "VM2", "VM1")) == 0
-    assert calls == [("VM1", b"c2VjcmV0"), ("VM2", b"c2VjcmV0")]
+    assert calls == [("VM1", "secret"), ("VM2", "secret")]
     with SqliteStore(tmp_path / "c.db") as store:
         assert {r["Computer"].split(".")[0] for r in store.rows("WindowsEvent")} == {"vm1", "vm2"}
         assert len(store.rows("WindowsEvent")) == 18
@@ -204,7 +205,7 @@ def _remote_run(tmp_path, monkeypatch, spec: dict, target: RemoteTarget, *channe
     request = cw.CollectRequest(channels, _now() - dt.timedelta(hours=since_hours), 1000)
     command = cw.build_remote_command(request, target, _pwsh())
     command[command.index(str(cw.REMOTE_SCRIPT))] = str(FAKE_REMOTE)
-    return cw.run_collector(command, 120, stdin_line=target.stdin_line)
+    return cw.run_collector(command, 120, env=target.environment())
 
 
 def _spec(now: dt.datetime) -> dict:
@@ -221,7 +222,8 @@ def test_remote_end_to_end_with_a_password(tmp_path, monkeypatch):
         ("Security", "ok", 9), ("System", "ok", 1), ("Nope/Operational", "not_found", 0)]
     assert "józef.ćwik" in {r["EventData"].get("TargetUserName") for r in result.rows}
     asked = json.loads((tmp_path / "session.json").read_text(encoding="utf-8-sig"))
-    assert asked == {"computer": "LAB-VM", "user": r"LAB-VM\ct_reader", "ssl": True, "no_profile": True}
+    assert asked == {"computer": "LAB-VM", "user": r"LAB-VM\ct_reader", "ssl": True, "no_profile": True,
+                     "secret_left": False}
 
 
 @needs_pwsh
@@ -346,7 +348,7 @@ def test_real_remote_collection_finds_the_test_activity(tmp_path):
 
     with SqliteStore(tmp_path / "collected.db") as store:
         result = collect_windows(store, ["Security", "System"], since="1h", timeout=600, **_live())
-        print([(c.name, c.status, c.count) for c in result.channels])
+        print([(c.name, c.status, c.count, c.message) for c in result.channels])
         assert not result.failed and result.unparsed == 0
         lab = LabEngine(store)
         assert "ct_nobody" in {r["User"] for r in lab.execute(failed_logons()).rows}

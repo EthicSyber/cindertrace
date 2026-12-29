@@ -22,7 +22,6 @@ Collected events are work data: they stay in the local store (``*.db`` and lab f
 """
 from __future__ import annotations
 
-import base64
 import dataclasses
 import datetime as _dt
 import ipaddress
@@ -31,7 +30,7 @@ import pathlib
 import re
 import sys
 import xml.etree.ElementTree as ET
-from typing import Any, Iterable, Iterator
+from typing import Any, Iterable, Iterator, Mapping
 
 from ..errors import (
     ChannelReadError, CollectError, CollectorBlockedError, CollectorOutputError, CollectorUnavailableError,
@@ -49,6 +48,7 @@ PROTOCOL = 1
 SCRIPT = pathlib.Path(__file__).with_name("collect_windows.ps1")
 REMOTE_SCRIPT = pathlib.Path(__file__).with_name("collect_windows_remote.ps1")
 COMPUTER_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}\Z")
+SECRET_VARIABLE = "CINDERTRACE_REMOTE_SECRET"   # set for the script's own process only
 USER_PATTERN = re.compile(r"[\w.][\w .@$\\-]{0,255}\Z")
 CHANNEL_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._/-]{0,254}\Z")
 MAX_CHANNELS = 16
@@ -171,6 +171,8 @@ class RemoteTarget:
             raise _bad_request(f"Not an account name: {self.user!r}. Write it as COMPUTER\\name or name@domain.")
         if self.user and not self.password:
             raise _bad_request("An account needs its password; Windows doesn't allow remoting with a blank one.")
+        if "\0" in self.password:
+            raise _bad_request("The password holds a character Windows doesn't allow.")
         if self.password and not self.user:
             raise _bad_request("A password was given without an account name.")
         if not self.user:
@@ -182,10 +184,10 @@ class RemoteTarget:
                 raise _bad_request("Connecting to an IP address needs an account: add --user, or use the "
                                    "computer's name.")
 
-    @property
-    def stdin_line(self) -> bytes | None:
-        """The password as the script reads it from standard input, or None without one."""
-        return base64.b64encode(self.password.encode("utf-8")) if self.password else None
+    def environment(self) -> dict[str, str] | None:
+        """The environment for the script's process: this one's plus the password, or None (this one's as it
+        is) without a password. The script removes the password from its process as it starts."""
+        return {**os.environ, SECRET_VARIABLE: self.password} if self.password else None
 
 
 def find_powershell(explicit: str | os.PathLike[str] | None = None) -> str:
@@ -222,8 +224,8 @@ def build_command(request: CollectRequest, powershell: str, script: str | os.Pat
 
 
 def build_remote_command(request: CollectRequest, target: RemoteTarget, powershell: str) -> list[str]:
-    """The command that reads ``target``, as a list. The password is never in it: it goes to the script's
-    standard input (``target.stdin_line``)."""
+    """The command that reads ``target``, as a list. The password is never in it: it goes in the
+    environment of the script's own process (``target.environment()``)."""
     args = ["-ComputerName", target.computer]
     if target.user:
         args += ["-UserName", target.user]
@@ -437,9 +439,9 @@ def read_output_file(path: str | os.PathLike[str]) -> CollectResult:
 
 
 def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT, *,
-                  stdin_line: bytes | None = None) -> CollectResult:
+                  env: Mapping[str, str] | None = None) -> CollectResult:
     """Run the collector and read its output as it arrives. The process is stopped once ``timeout`` seconds
-    pass. Standard input is closed (after ``stdin_line``, if given), so it can never wait for a person."""
+    pass; standard input is closed, so it can never wait for a person. ``env`` replaces the environment."""
     reader = _OutputReader("the collector's output")
 
     def consume(lines: Iterator[bytes]) -> None:
@@ -448,7 +450,7 @@ def run_collector(command: list[str], timeout: float = DEFAULT_TIMEOUT, *,
             if reader.error:
                 break
 
-    finished = run_streaming(command, timeout, consume, collector="windows", stdin_line=stdin_line)
+    finished = run_streaming(command, timeout, consume, collector="windows", env=env)
     if reader.error:
         _raise_script_error(reader.error)
     if not reader.result.complete:
@@ -630,7 +632,7 @@ def collect_windows(store: Any, channels: Iterable[str], since: str | _dt.dateti
     else:
         target = RemoteTarget(computer, user, password, use_ssl)
         result = run_collector(build_remote_command(request, target, find_powershell(powershell)), timeout,
-                               stdin_line=target.stdin_line)
+                               env=target.environment())
     store_events(store, result)
     if raise_on_channel_error:
         raise_for_channels(result)

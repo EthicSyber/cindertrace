@@ -32,7 +32,7 @@ function New-PSSession {
             "$Id,PSSessionOpenFailed", 'OpenError', $ComputerName))
     }
     @{ computer = $ComputerName; user = $(if ($Credential) { $Credential.UserName } else { '' }); ssl = [bool]$UseSSL
-        no_profile = $SessionOption.NoMachineProfile } | ConvertTo-Json -Compress | Set-Content $env:CINDERTRACE_FAKE_LOG
+        no_profile = $SessionOption.NoMachineProfile; secret_left = [bool]$env:CINDERTRACE_REMOTE_SECRET } | ConvertTo-Json -Compress | Set-Content $env:CINDERTRACE_FAKE_LOG
     if ($env:CINDERTRACE_FAKE_CONNECT) { . $fail $env:CINDERTRACE_FAKE_CONNECT; return }
     $given = if ($Credential) { $Credential.GetNetworkCredential().Password } else { $null }
     if ([string]$given -cne [string]$env:CINDERTRACE_FAKE_PASSWORD) { . $fail 'AccessDenied'; return }

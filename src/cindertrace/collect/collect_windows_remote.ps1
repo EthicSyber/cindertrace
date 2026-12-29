@@ -10,9 +10,9 @@
     in memory over there: no file is copied to the computer and nothing is installed on it.
 
     Without -UserName the session uses the account you are signed in with. With -UserName the password
-    is read from standard input, as one line holding the base64 of its UTF-8 bytes, so it never appears
-    on a command line and any character survives the console's code page. Base64 hides nothing; what
-    protects the password is that it only travels through a pipe between two of your own processes.
+    is read from the environment variable CINDERTRACE_REMOTE_SECRET, which cindertrace sets for this one
+    process only, and removed from it at once. It is never on a command line, where other accounts and
+    the logs could see it. (Standard input isn't used: under Windows PowerShell 5.1 it didn't arrive.)
 
     A connection that fails prints one line and exits with 3:
 
@@ -22,7 +22,7 @@
     The computer to read, as a name or an IPv4 address.
 
 .PARAMETER UserName
-    The account to connect with, such as LAB-VM\ct_reader. The password comes from standard input.
+    The account to connect with, such as LAB-VM\ct_reader. The password comes from CINDERTRACE_REMOTE_SECRET.
 
 .PARAMETER UseSsl
     Connect over HTTPS (port 5986). The computer's certificate must be one this computer trusts.
@@ -57,20 +57,6 @@ function Write-ErrorLine {
 }
 
 
-function ConvertTo-Credential {
-    # The base64 line from standard input as a credential. Returns nothing when it can't be read.
-    param([string] $Name, [string] $Line)
-    if ([string]::IsNullOrWhiteSpace($Line)) { return }
-    try { $text = [System.Text.Encoding]::UTF8.GetString([System.Convert]::FromBase64String($Line.Trim())) }
-    catch { return }
-    if ($text.Length -eq 0) { return }
-    $secure = New-Object System.Security.SecureString
-    foreach ($character in $text.ToCharArray()) { $secure.AppendChar($character) }
-    $secure.MakeReadOnly()
-    return New-Object System.Management.Automation.PSCredential($Name, $secure)
-}
-
-
 if ($ComputerName -notmatch '^[A-Za-z0-9][A-Za-z0-9.-]{0,254}$') {
     Write-ErrorLine -Code 'bad_request' -Message "Not a computer name: '$ComputerName'."
     exit 2
@@ -81,16 +67,18 @@ if ($UserName -and $UserName -notmatch '^[\w.][\w .@$\\-]{0,255}$') {
 }
 
 $credential = $null
+$secret = [System.Environment]::GetEnvironmentVariable('CINDERTRACE_REMOTE_SECRET')
+[System.Environment]::SetEnvironmentVariable('CINDERTRACE_REMOTE_SECRET', $null)
 if ($UserName) {
-    $line = [System.Console]::In.ReadLine()
-    if ($null -eq $line) { $line = [string](@($input) | Select-Object -First 1) }  # PowerShell itself may have read it
-    $credential = ConvertTo-Credential -Name $UserName -Line $line
-    $line = $null
-    if ($null -eq $credential) {
-        Write-ErrorLine -Code 'bad_request' -Message 'No password arrived on standard input.'
+    if ([string]::IsNullOrEmpty($secret)) {
+        Write-ErrorLine -Code 'bad_request' -Message 'No password arrived in CINDERTRACE_REMOTE_SECRET.'
         exit 2
     }
+    $secure = New-Object System.Security.SecureString
+    foreach ($character in $secret.ToCharArray()) { $secure.AppendChar($character) }
+    $credential = New-Object System.Management.Automation.PSCredential($UserName, $secure)
 }
+$secret = $null
 
 $connection = @{
     ComputerName  = $ComputerName
