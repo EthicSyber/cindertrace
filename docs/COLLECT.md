@@ -483,6 +483,7 @@ A failed connection is a `remote_connect` error with a hint. Its `reason` is Pow
 | `ServerNotTrusted`, `CannotUseIPAddress` | outside a domain, and not in TrustedHosts | run `setup_controller.ps1`, and use `--user` |
 | `CannotConnect`, `NetworkPathNotFound`, `ComputerNotFound`, `WinRMOperationTimeout` | it doesn't answer | is it on, on the same network, and set up? `Test-WSMan LAB-VM` tries the connection alone |
 | `12175` | the HTTPS certificate isn't trusted here | trust the certificate; there is no option to skip the check |
+| `-2146959355` | the account isn't an administrator and connected to the computer it is on, which [Windows refuses](https://devblogs.microsoft.com/powershell/windows-security-change-affecting-powershell/) | to read this computer, leave out `--computer`; connecting to another computer isn't affected |
 | `ConnectionLost` | it dropped part way | nothing from that computer was stored; run it again |
 
 `collector_blocked` is about the computer you ran the command on: PowerShell refused the script there.
@@ -491,8 +492,9 @@ A failed connection is a `remote_connect` error with a hint. Its `reason` is Pow
 
 The remoting script runs in CI under PowerShell 7, over a real remoting session into a second process on the
 same computer, with a stand-in `Get-WinEvent`. A separate workflow, `windows-remote.yml`, does it for real on a
-Windows Server machine: it runs `setup_target.ps1`, connects as the account that makes, finds the test
-activity, and undoes the setup. Two separate computers, Windows 10 or 11 as the target, a domain and
+Windows Server machine that connects to itself. Windows allows that only for administrators, so it collects over
+remoting as a temporary administrator, and checks `ct_reader` in two parts: that its sign-in is accepted, and
+that it can read the logs when it runs the collector directly. `ct_reader` collecting from a second computer, Windows 10 or 11 as the target, a domain and
 `--use-ssl` are checked by hand.
 
 <!-- cindertrace:footer -->

@@ -397,6 +397,9 @@ _CONNECT_HINTS = {  # by the first part of PowerShell's error ID
     "WinRMOperationTimeout": _NOT_REACHED, "URLNotAvailable": _NOT_REACHED,
     "12175": "The computer's HTTPS certificate isn't trusted here, or its name doesn't match. cindertrace has no "
              "option to skip that check.",
+    "-2146959355": "The sign-in worked, but Windows couldn't start the session. It always refuses this when an "
+                   "account that isn't an administrator connects to the computer it is already on. To read this "
+                   "computer, leave out --computer.",
     "ConnectionLost": "The connection dropped part way and nothing from that computer was stored. Try again.",
 }
 

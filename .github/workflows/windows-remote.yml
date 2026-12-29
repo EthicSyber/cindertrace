@@ -1,7 +1,9 @@
 name: windows-remote
 
 # `collect windows --computer` over a real connection: the runner is prepared with the same scripts a person
-# uses on a test VM, reads itself over PowerShell remoting as a non-administrator, and is put back.
+# uses on a test VM, reads itself over PowerShell remoting, and is put back. Windows lets only administrators
+# connect to the computer they are on, so a temporary administrator does the collecting here; ct_reader, the
+# account a person would use from a second computer, has its sign-in and its log access checked separately.
 on:
   push:
     paths:
@@ -37,14 +39,29 @@ jobs:
           .\scripts\windows\setup_target.ps1 -Password $secure
           .\scripts\windows\setup_controller.ps1 -Computer $env:COMPUTERNAME
           .\scripts\windows\make_test_activity.ps1
+          # A local administrator gets full rights over the network only with this policy; -Undo puts it back.
+          New-LocalUser -Name ct_ci_admin -Password $secure | Out-Null
+          Add-LocalGroupMember -SID S-1-5-32-544 -Member ct_ci_admin
+          Set-ItemProperty -Path HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System `
+            -Name LocalAccountTokenFilterPolicy -Value 1 -Type DWord
           "CINDERTRACE_REMOTE_PASSWORD=$password" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "CINDERTRACE_REMOTE_USER=$env:COMPUTERNAME\ct_reader" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CINDERTRACE_REMOTE_USER=$env:COMPUTERNAME\ct_ci_admin" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CINDERTRACE_READER_USER=$env:COMPUTERNAME\ct_reader" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - run: python -m pytest tests/test_collect_remote.py -v -rs -s
         env:
           CINDERTRACE_REMOTE_LIVE: "1"
+      - name: What Windows logged about remoting, if a test failed
+        if: failure()
+        run: |
+          # Remoting's own log and process launch errors only, on a machine that is thrown away.
+          Get-WinEvent -LogName Microsoft-Windows-WinRM/Operational -MaxEvents 40 -ErrorAction Continue |
+            Where-Object Level -le 3 | Format-List TimeCreated, Id, Message
+          Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-DistributedCOM' } `
+            -MaxEvents 10 -ErrorAction Continue | Format-List TimeCreated, Id, Message
       - name: Undo the setup
         if: always()
         run: |
+          if (Get-LocalUser -Name ct_ci_admin -ErrorAction SilentlyContinue) { Remove-LocalUser -Name ct_ci_admin }
           .\scripts\windows\setup_controller.ps1 -Computer $env:COMPUTERNAME -Undo
           .\scripts\windows\setup_target.ps1 -Undo
           if (Get-LocalUser -Name ct_reader -ErrorAction SilentlyContinue) { throw 'ct_reader is still here' }

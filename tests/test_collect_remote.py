@@ -23,6 +23,7 @@ from . import windows_samples as ws
 from .test_collect_windows import ROOT, _iso, _now, _pwsh, _run_output, _sample_events, needs_pwsh
 
 FAKE_REMOTE = pathlib.Path(__file__).resolve().parent / "collect_windows" / "fake_remote.ps1"
+AS_READER = FAKE_REMOTE.with_name("run_as_reader.ps1")
 SCRIPTS = ROOT / "scripts" / "windows"
 NOW = dt.datetime(2026, 12, 28, 12, tzinfo=dt.timezone.utc)
 PASSWORD = "pä55 \"w'ord$😀"
@@ -328,8 +329,9 @@ def test_collect_and_hunt_runs_the_commands(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------------------
-# A real connection: this Windows computer reads itself over remoting, as the account setup_target.ps1
-# made. Only with CINDERTRACE_REMOTE_LIVE=1 (see .github/workflows/windows-remote.yml).
+# Real connections: this Windows computer reads itself over remoting. Windows allows that only for
+# administrators, so collecting uses a temporary one (CINDERTRACE_REMOTE_USER). The account setup_target.ps1
+# made (CINDERTRACE_READER_USER, same password) is checked on its own. Only with CINDERTRACE_REMOTE_LIVE=1 (see .github/workflows/windows-remote.yml).
 # ---------------------------------------------------------------------------------------------------------
 
 live_remote = pytest.mark.skipif(sys.platform != "win32" or os.environ.get("CINDERTRACE_REMOTE_LIVE") != "1",
@@ -353,6 +355,33 @@ def test_real_remote_collection_finds_the_test_activity(tmp_path):
         lab = LabEngine(store)
         assert "ct_nobody" in {r["User"] for r in lab.execute(failed_logons()).rows}
         assert "cindertrace-lab-test" in {r["ServiceName"] for r in lab.execute(new_services()).rows}
+
+
+@live_remote
+def test_real_reader_account_can_read_the_logs(tmp_path):
+    """The collector, started directly as ct_reader: its groups are enough for Security and System."""
+    out, err = tmp_path / "out.jsonl", tmp_path / "err.txt"
+    env = {**os.environ, "CT_OUT": str(out), "CT_ERR": str(err), "CT_COLLECTOR": str(cw.SCRIPT),
+           "CT_START": (_now() - dt.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    run = subprocess.run([cw.find_powershell(), "-NoLogo", "-NoProfile", "-NonInteractive", "-File", str(AS_READER)],
+                         capture_output=True, text=True, timeout=300, env=env)
+    print(run.stdout, run.stderr, err.read_text(errors="replace")[:2000] if err.exists() else "")
+    result = cw.read_output_file(out)
+    print([(c.name, c.status, c.count, c.message) for c in result.channels])
+    assert not result.failed and all(c.count for c in result.channels)
+
+
+@live_remote
+def test_real_reader_account_may_connect():
+    """Its sign-in is accepted. Windows then refuses to start a session for a non-administrator on the same
+    computer, which is the one failure allowed here (a refused account would be AccessDenied)."""
+    reader = {**_live(), "user": os.environ["CINDERTRACE_READER_USER"]}
+    try:
+        result = collect_windows(LabStore(), ["System"], since="1h", max_events=5, **reader)
+        print([(c.name, c.status, c.count, c.message) for c in result.channels])
+    except RemoteConnectError as e:
+        print(e.details["reason"], e.message)
+        assert e.details["reason"] == "-2146959355" and "leave out --computer" in e.hint
 
 
 @live_remote
