@@ -18,6 +18,18 @@
 - `RemoteConnectError` (`remote_connect`) says why a computer couldn't be read and what to try.
 - [COLLECT.md](docs/COLLECT.md#another-windows-computer) has the VM walkthrough.
 
+**Function names**
+
+- **Changed:** a function name that looks misspelled now stops the query before it's sent. `F.tolowr(...)` gives
+  "Did you mean tolower?", in subqueries, lets and steps after raw text too. If the name is right, write the
+  call as text with `F.raw(...)`. A name that resembles nothing in KQL, such as a function saved in your
+  workspace, only gets a warning. A misspelled aggregation was already an error; it now gets a suggestion too.
+- `buildschema`, `count_distinctif`, `percentilew`, `percentilesw`, `percentilesw_array` and `variancepif` are
+  accepted in `summarize`; they were refused as "not an aggregation". All but `percentilew` have their own `F`
+  helper. The lab runs all of them except `buildschema`.
+- Columns from an unnamed `percentiles(...)`, such as `percentile_Port_95`, can be used in later steps. The
+  validator used to say they didn't exist.
+
 ## 0.2.0: hunts that pivot, host collection and clearer errors
 
 Thirteen new hunts whose results lead into the next one, logs collected from Windows, Linux and macOS

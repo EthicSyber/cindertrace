@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 from .errors import QueryValidationError
 from .expr import (
     STAR, Alias, BinaryOp, ColumnRef, FuncCall, JoinSideRef, Literal, MultiAlias, Node,
-    infer_name,
+    infer_name, percentile_columns,
 )
+from .known_functions import is_known_function, similar_functions
 from .kqltypes import KqlType
 from .operators import (
     As, ColumnListOp, Count, Distinct, Evaluate, Extend, Find, Join, Keyword, MakeSeries, MvApply,
@@ -84,7 +85,9 @@ def validate(query: Any, registry: Any = None, *, lint: bool = True) -> Validati
     from .query import as_query
 
     v = _Validator(registry, lint)
-    shape = v.query(as_query(query))
+    q = as_query(query)
+    shape = v.query(q)
+    v.function_names(q)
     return ValidationReport(v.issues, shape)
 
 
@@ -95,6 +98,7 @@ class _Validator:
         self.issues: list[Issue] = []
         self._depth = 0
         self.params: list[set[str]] = []  # parameters of let-functions being checked
+        self.named: set[int] = set()  # calls whose misspelled name is already reported
 
     def add(self, level: str, message: str, step: int | None = None, op: Any = None) -> None:
         if level == "info" and not self.lint:
@@ -372,11 +376,19 @@ class _Validator:
             inner = agg.expr if isinstance(agg, Alias) else agg
             if not any(isinstance(x, FuncCall) and x.is_aggregate for x in inner.walk()) \
                     and not isinstance(inner, (ColumnRef,)) and not _is_raw(inner):
-                self.add("error", f"{inner.render()} is not an aggregation.", i, op)
+                hint = ""
+                if isinstance(inner, FuncCall) and not is_known_function(inner.name):
+                    hint = _did_you_mean(inner.name)
+                    self.named.add(id(inner))
+                self.add("error", f"{inner.render()} is not an aggregation.{hint}", i, op)
             elif isinstance(inner, ColumnRef):
                 self.add("error", f"{inner.name} is a column, not an aggregation; put it in by=.", i, op)
             if isinstance(inner, FuncCall) and inner.name in ("arg_max", "arg_min") and not isinstance(agg, Alias):
                 out.update(self.arg_extreme(inner, shape, out))
+                continue
+            if isinstance(inner, FuncCall) and inner.name in ("percentiles", "percentilesw") \
+                    and not isinstance(agg, Alias):
+                out.update({name: None for name, _ in percentile_columns(inner)})
                 continue
             out[infer_name(agg, n)] = self.type_of(agg, shape)
         return out
@@ -413,6 +425,32 @@ class _Validator:
         if kind in ("rightanti", "rightsemi"):
             return dict(right)
         return merge_join_columns(shape, right, op.keys if op.keyword == "lookup" else None)
+
+    # -- function names ------------------------------------------------------
+    def function_names(self, q: Query) -> None:
+        """Find calls to functions KQL doesn't have, wherever they are: subqueries, lets and steps after
+        raw text included. A name close to a real one is an error; any other could be a function saved
+        in the workspace, so it's a warning."""
+        own = _functions_in_raw_text(q)
+        seen: set[str] = set()
+
+        def check(root: Node, step: int, op: Any) -> None:
+            for node in _walk_with_lets(root):
+                if not isinstance(node, FuncCall) or id(node) in self.named or node.name in seen:
+                    continue
+                if is_known_function(node.name) or node.name in own:
+                    continue
+                seen.add(node.name)  # once per name is enough
+                hint = _did_you_mean(node.name)
+                self.add("error" if hint else "warning",
+                         f"{node.name}() isn't a KQL function this version knows.{hint} "
+                         + ("If the name is right, write the call as text with F.raw(...)." if hint else
+                            "Ignore this if it's a function saved in your workspace."), step, op)
+
+        for item in q.explicit_lets:
+            check(item, 0, q.source)
+        for step, part in enumerate((q.source, *q.ops)):
+            check(part, step, part)
 
     # -- expressions ---------------------------------------------------------
     def check_refs(self, node: Node, shape: Shape | None, i: int, op: Any) -> None:
@@ -480,6 +518,32 @@ def merge_join_columns(left: Shape, right: Shape, lookup_keys: Any = None) -> Sh
             n += 1
         out[new] = t
     return out
+
+
+def _did_you_mean(name: str) -> str:
+    close = similar_functions(name)
+    return f" Did you mean {', '.join(close)}?" if close else ""
+
+
+def _walk_with_lets(root: Node) -> Iterator[Node]:
+    """Every node under ``root``, going into the definition of each let once."""
+    from .query import LetRef
+
+    todo, seen = [root], set()
+    while todo:
+        for node in todo.pop(0).walk():
+            yield node
+            lets = list(node.explicit_lets) if isinstance(node, Query) else []
+            for ref in (node, *lets):
+                if isinstance(ref, LetRef) and id(ref) not in seen:
+                    seen.add(id(ref))
+                    todo.append(ref.value)
+
+
+def _functions_in_raw_text(q: Query) -> set[str]:
+    """Names defined by hand-written ``let name = ...`` text, which the query may call."""
+    text = [n.text for n in _walk_with_lets(q) if isinstance(n, RawSource)]
+    return {name for t in text for name in re.findall(r"\blet\s+(\w+)\s*=", t)}
 
 
 def _is_raw(node: Node) -> bool:

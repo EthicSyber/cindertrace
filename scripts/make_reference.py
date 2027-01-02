@@ -315,7 +315,7 @@ def lab_functions() -> tuple[list[str], list[str], list[str]]:
         special |= set(re.findall(r'"([a-z_0-9]+)"', group))
     windows = sorted(n for n in special if n.startswith(("row_", "next", "prev")))
     scalars = sorted((set(local.SCALARS) | special) - set(AGGREGATES) - set(windows))
-    return scalars, sorted(AGGREGATES), windows
+    return scalars, sorted(AGGREGATES - {"buildschema"}), windows
 
 
 def columns(names: list[str], per_row: int = 6) -> list[str]:

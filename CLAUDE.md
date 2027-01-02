@@ -35,6 +35,7 @@ Integration tests skip unless their settings are present (see [docs/TESTING.md](
 |---|---|
 | `src/cindertrace/expr.py`, `literals.py`, `kqltypes.py` | the expression tree, escaped literals, KQL types, column naming (`infer_name`) |
 | `table.py`, `query.py`, `operators.py`, `functions.py`, `chain.py` | tables as classes, the query tree, tabular operators, `F.*`, method chaining |
+| `known_functions.py` | every function name KQL has, for the validator's "did you mean" |
 | `validate.py` | column tracking through every step; errors stop a query from being sent |
 | `engine/base.py` | shared engine path: validate, render, refuse control commands, convert results |
 | `engine/defender.py`, `engine/azure.py` | Defender (Graph `runHuntingQuery`), Log Analytics, Data Explorer over REST |

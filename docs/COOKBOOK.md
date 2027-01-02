@@ -140,7 +140,7 @@ print(report)        # ERROR / WARNING / INFO lines, each tied to a pipe step
 report.ok            # False if any errors
 ```
 
-**Errors** stop the query: unknown columns (with suggestions), columns removed by an earlier step (join keys included), non-aggregates in `summarize`, and `render` anywhere but last. **Warnings** flag likely mistakes: type mismatches (`LogonId == "abc"`, `Timestamp > "2026-01-01"`), a missing time filter, a wildcard that matches nothing. **Notes** point out habits: `contains` where `has` is faster, joins with no `kind`. Every engine validates before sending and refuses to send a query with errors.
+**Errors** stop the query: unknown columns (with suggestions), misspelled function names (`F.tolowr` → `tolower`), columns removed by an earlier step (join keys included), non-aggregates in `summarize`, and `render` anywhere but last. **Warnings** flag likely mistakes: type mismatches (`LogonId == "abc"`, `Timestamp > "2026-01-01"`), function names that resemble nothing in KQL (perhaps one saved in your workspace), a missing time filter, a wildcard that matches nothing. **Notes** point out habits: `contains` where `has` is faster, joins with no `kind`. Every engine validates before sending and refuses to send a query with errors.
 
 ## The lab
 
@@ -167,7 +167,7 @@ rs.check("SHA256", [phish.iocs["sha256"]]).show()
   - `innerunique` de-duplicates the left side.
   - Sort puts nulls first for `asc` and last for `desc`.
   - `ago()` uses the store's pinned `now`, so results are reproducible.
-- **Coverage.** The lab runs every operator the DSL has except `render` (kept as a chart hint), plus about 200 scalar functions and all 42 aggregations. That includes window functions (`row_window_session`, `row_cumsum`, `next`/`prev`, ranks), IP functions (`ipv4_is_in_any_range`, `has_ipv4`, ...), date math, dynamic arrays/bags/sets, and the common `series_*` functions.
+- **Coverage.** The lab runs every operator the DSL has except `render` (kept as a chart hint), plus about 200 scalar functions and every aggregation except `buildschema`. That includes window functions (`row_window_session`, `row_cumsum`, `next`/`prev`, ranks), IP functions (`ipv4_is_in_any_range`, `has_ipv4`, ...), date math, dynamic arrays/bags/sets, and the common `series_*` functions.
 - **Approximations.** `series_decompose_anomalies`, `series_decompose` and `series_outliers` use a simpler method than Kusto: linear trend, optional fixed seasonality, and Tukey fences. They flag the same kind of spikes, but the scores won't match Kusto's exactly. `evaluate` supports `bag_unpack`, `pivot` and `narrow`; ML plugins like `autocluster` only render.
 - **externaldata** works offline. Register what a URL should return with `store.register_external(url, rows_or_local_path)`, or point it at a local CSV/TSV/JSON file.
 - **Unsupported pieces** raise `LabUnsupportedError` naming what's missing, so the lab never guesses. Raw KQL text can't run in the lab.

@@ -271,12 +271,16 @@ print(report)      # errors and warnings, with the step they happen at
 
 - **Errors** (the query is not sent): a column that doesn't exist at that point (misspelt, or dropped
   by an earlier `project`), something in `summarize` that isn't an aggregation (a plain column
-  belongs in `by=`), and `render` anywhere but last.
+  belongs in `by=`), `render` anywhere but last, and a function name that looks misspelled:
+  `F.tolowr(...)` gives "Did you mean tolower?". If the name is right, such as a saved function of your
+  own, write the call as text: `F.raw("tolowr(AccountName)")`.
 - **Warnings** (the query still runs): habits worth fixing, such as having no time filter, in which
-  case Defender searches the last 30 days.
+  case Defender searches the last 30 days, and function names that resemble nothing in KQL. Ignore that
+  one for a function saved in your own workspace.
 
 `cindertrace check <target>` does the same from the command line and exits with 1 on errors.
-Engines validate automatically, so a typo never costs a round trip.
+Engines validate automatically, so a mistyped column or function never costs a round trip. They act on
+errors only: run `check` or `validate()` to see warnings.
 
 ## 6. Running queries: engines
 
@@ -428,7 +432,7 @@ SQL tables you already have, read-only, and `sql()` runs SQL directly.
 
 ### Coverage
 
-The lab runs every operator cindertrace wraps, about 200 scalar functions, all 42 aggregations and the
+The lab runs every operator cindertrace wraps, about 200 scalar functions, every aggregation but `buildschema` and the
 window functions; [API.md Appendix A](API.md#appendix-a-what-the-lab-engine-runs) lists them. A
 function it can't run raises `LabUnsupportedError`, and that function still works on the real
 engines. The `series_*` anomaly functions are approximations.

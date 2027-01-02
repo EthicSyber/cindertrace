@@ -269,6 +269,11 @@ def dcountif(value: Any, predicate: Any) -> Expr:
     return FuncCall("dcountif", [value, predicate], kql_type=KqlType.long)
 
 
+def count_distinctif(value: Any, predicate: Any) -> Expr:
+    """``count_distinctif(x, predicate)``: exact number of distinct values among rows where predicate is true."""
+    return FuncCall("count_distinctif", [value, predicate], kql_type=KqlType.long)
+
+
 def sum(value: Any) -> Expr:  # noqa: A001 - mirrors KQL
     """``sum(x)``."""
     return FuncCall("sum", [value])
@@ -337,6 +342,20 @@ def percentiles(value: Any, *ps: float) -> Expr:
     return FuncCall("percentiles", [value, *(_clamp_pct(p) for p in ps)])
 
 
+def percentilesw(value: Any, weight: Any, *ps: float) -> Expr:
+    """``percentilesw(x, weight, p1, p2, …)``: percentiles where each value counts ``weight`` times."""
+    if not ps:
+        raise QueryBuildError("percentilesw() needs at least one percentile")
+    return FuncCall("percentilesw", [value, weight, *(_clamp_pct(p) for p in ps)])
+
+
+def percentilesw_array(value: Any, weight: Any, *ps: float) -> Expr:
+    """``percentilesw_array(x, weight, p1, p2, …)``: weighted percentiles as one list."""
+    if not ps:
+        raise QueryBuildError("percentilesw_array() needs at least one percentile")
+    return FuncCall("percentilesw_array", [value, weight, *(_clamp_pct(p) for p in ps)], kql_type=KqlType.dynamic)
+
+
 def stdev(value: Any) -> Expr:
     """``stdev(x)``: sample standard deviation."""
     return FuncCall("stdev", [value], kql_type=KqlType.real)
@@ -345,6 +364,16 @@ def stdev(value: Any) -> Expr:
 def variance(value: Any) -> Expr:
     """``variance(x)``: sample variance."""
     return FuncCall("variance", [value], kql_type=KqlType.real)
+
+
+def variancepif(value: Any, predicate: Any) -> Expr:
+    """``variancepif(x, predicate)``: population variance over rows where predicate is true."""
+    return FuncCall("variancepif", [value, predicate], kql_type=KqlType.real)
+
+
+def buildschema(value: Any) -> Expr:
+    """``buildschema(x)``: the smallest schema that fits every dynamic value (not run by the lab)."""
+    return FuncCall("buildschema", [value], kql_type=KqlType.dynamic)
 
 
 def take_any(value: Any) -> Expr:

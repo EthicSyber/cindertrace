@@ -32,6 +32,7 @@ AGGREGATES = frozenset(
         "variance", "varianceif", "take_any", "take_anyif", "any", "hll",
         "hll_merge", "tdigest", "tdigest_merge", "binary_all_and", "binary_all_or",
         "binary_all_xor", "count_distinct", "make_list_with_nulls", "hll_if", "stdevp", "variancep",
+        "buildschema", "count_distinctif", "percentilew", "percentilesw", "percentilesw_array", "variancepif",
     }
 )
 
@@ -682,7 +683,8 @@ class SortKey(Node):
 # ---------------------------------------------------------------------------
 # Output column naming (shared by the validator and the lab engine)
 # ---------------------------------------------------------------------------
-_AGG_PREFIX = {"make_set": "set", "make_list": "list", "take_any": "any", "make_bag": "bag"}
+_AGG_PREFIX = {"make_set": "set", "make_list": "list", "take_any": "any", "make_bag": "bag",
+               "buildschema": "schema", "percentilesw_array": "percentile"}
 
 
 def first_column(expr: Node) -> str | None:
@@ -709,6 +711,8 @@ def infer_name(expr: Node, position: int = 1, *, grouping: bool = False) -> str:
         target = first_column(expr.args[0]) if expr.args else None
         if expr.name == "percentile" and len(expr.args) > 1 and target:
             return f"percentile_{target}_{_num_suffix(expr.args[1])}"
+        if expr.name == "percentilew" and len(expr.args) > 2 and target:
+            return f"percentile_{target}_{_num_suffix(expr.args[2])}"
         return f"{prefix}_{target}" if target else f"{prefix}_"
     if grouping:
         # Kusto keeps the column's name only through bin()-style rounding: `by bin(Timestamp, 1h)` is
@@ -727,12 +731,23 @@ def infer_name(expr: Node, position: int = 1, *, grouping: bool = False) -> str:
     return f"Column{position}"
 
 
+def percentile_columns(call: FuncCall) -> list[tuple[str, Node]]:
+    """The column each percentile of an unnamed ``percentiles()`` or ``percentilesw()`` comes back in."""
+    target = infer_name(call.args[0], 1, grouping=True)
+    first = 2 if call.name == "percentilesw" else 1  # percentilesw(value, weight, p1, ...)
+    return [(f"percentile_{target}_{_num_suffix(p)}", p) for p in call.args[first:]]
+
+
 _NAME_KEEPING = frozenset({"bin", "bin_at", "floor", "bin_auto"})
 _CONVERSIONS = frozenset({"tostring", "toint", "tolong", "toreal", "todouble", "todecimal", "tobool",
                           "todatetime", "totimespan", "toguid"})
 
 
 def _num_suffix(node: Node) -> str:
+    from .query import ScalarLet
+
+    if isinstance(node, ScalarLet):
+        node = node.value  # named after the number, not after the let
     text = node.render()
     return text.replace(".", "_")
 

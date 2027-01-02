@@ -347,6 +347,10 @@ Session start time for each row of a serialized, time-sorted row set.
 
 `dcountif(x, predicate)`: distinct values among rows where predicate is true.
 
+### `F.count_distinctif(value, predicate)`
+
+`count_distinctif(x, predicate)`: exact number of distinct values among rows where predicate is true.
+
 ### `F.sum(value)`
 
 `sum(x)`.
@@ -399,6 +403,14 @@ Row with the largest `by`. No columns means `*` (all of them).
 
 `percentiles(x, p1, p2, …)`: several percentiles in one go.
 
+### `F.percentilesw(value, weight, *ps)`
+
+`percentilesw(x, weight, p1, p2, …)`: percentiles where each value counts `weight` times.
+
+### `F.percentilesw_array(value, weight, *ps)`
+
+`percentilesw_array(x, weight, p1, p2, …)`: weighted percentiles as one list.
+
 ### `F.stdev(value)`
 
 `stdev(x)`: sample standard deviation.
@@ -406,6 +418,14 @@ Row with the largest `by`. No columns means `*` (all of them).
 ### `F.variance(value)`
 
 `variance(x)`: sample variance.
+
+### `F.variancepif(value, predicate)`
+
+`variancepif(x, predicate)`: population variance over rows where predicate is true.
+
+### `F.buildschema(value)`
+
+`buildschema(x)`: the smallest schema that fits every dynamic value (not run by the lab).
 
 ### `F.take_any(value)`
 
@@ -2185,6 +2205,11 @@ Public names not covered above, by module.
 - class `RemoteConnectError(message='', *, hint=None, code=None, query=None, **details)`: Another computer couldn't be read: the connection, the sign-in or the session failed, and nothing from it was stored. `reason` is the short name PowerShell gives the failure, such as `ServerNotTrusted`.
 - class `SourceReadError(message='', *, hint=None, code=None, query=None, **details)`: One or more sources on a Linux or macOS computer couldn't be read (the journal, a log file, the unified log or the process list). Rows from the other sources were stored. `sources` maps each failed source to its status.
 
+### `cindertrace.known_functions`
+
+- function `is_known_function(name)`: True for a function KQL has. Names starting with `_` (Sentinel's `_GetWatchlist`) always pass.
+- function `similar_functions(name)`: Up to three real function names close to `name`, best first; empty when nothing is close.
+
 ### `cindertrace.schema`
 
 - function `windows_registry()`: Registry of the Windows event tables (`WindowsEvent`).
@@ -2241,17 +2266,18 @@ The `series_*` anomaly functions are approximations (linear trend, Tukey fences)
 | `unixtime_milliseconds_todatetime` | `unixtime_nanoseconds_todatetime` | `unixtime_seconds_todatetime` | `url_decode` | `url_encode` | `url_encode_component` |
 | `week_of_year` | `weekofyear` | `zip` | | | |
 
-**Aggregations (42)**
+**Aggregations (47)**
 
 |   |   |   |   |   |   |
 |---|---|---|---|---|---|
 | `any` | `arg_max` | `arg_min` | `avg` | `avgif` | `binary_all_and` |
-| `binary_all_or` | `binary_all_xor` | `count` | `count_distinct` | `countif` | `dcount` |
-| `dcountif` | `hll` | `hll_if` | `hll_merge` | `make_bag` | `make_bag_if` |
-| `make_list` | `make_list_if` | `make_list_with_nulls` | `make_set` | `make_set_if` | `max` |
-| `maxif` | `min` | `minif` | `percentile` | `percentiles` | `percentiles_array` |
-| `stdev` | `stdevif` | `stdevp` | `sum` | `sumif` | `take_any` |
-| `take_anyif` | `tdigest` | `tdigest_merge` | `variance` | `varianceif` | `variancep` |
+| `binary_all_or` | `binary_all_xor` | `count` | `count_distinct` | `count_distinctif` | `countif` |
+| `dcount` | `dcountif` | `hll` | `hll_if` | `hll_merge` | `make_bag` |
+| `make_bag_if` | `make_list` | `make_list_if` | `make_list_with_nulls` | `make_set` | `make_set_if` |
+| `max` | `maxif` | `min` | `minif` | `percentile` | `percentiles` |
+| `percentiles_array` | `percentilesw` | `percentilesw_array` | `percentilew` | `stdev` | `stdevif` |
+| `stdevp` | `sum` | `sumif` | `take_any` | `take_anyif` | `tdigest` |
+| `tdigest_merge` | `variance` | `varianceif` | `variancep` | `variancepif` | |
 
 **Window functions (6)**
 
@@ -2298,6 +2324,7 @@ or transform queries. Each node has `render()` (its KQL) and `children()`.
 - class `SortKey`: Anything that appears in a query tree.
 - function `first_column`
 - function `infer_name`: The column name KQL gives an unnamed expression in project/extend/summarize.
+- function `percentile_columns`: The column each percentile of an unnamed `percentiles()` or `percentilesw()` comes back in.
 - function `collect`
 - function `coerce_time`: Accept '7d' style strings where a timespan is expected.
 

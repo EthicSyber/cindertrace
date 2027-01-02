@@ -24,6 +24,7 @@ from ..errors import QueryValidationError, LabUnsupportedError
 from ..expr import (
     STAR, Alias, Between, BinaryOp, ColumnRef, Expr, FuncCall, Index, InList, JoinSideRef,
     Literal, MultiAlias, Node, Raw, SortKey, Star, UnaryMinus, infer_name,
+    percentile_columns,
 )
 from ..kqltypes import KqlType, infer_type
 from ..operators import (
@@ -435,12 +436,14 @@ class _Run:
                 inner = agg.expr if isinstance(agg, Alias) else agg
                 if isinstance(inner, FuncCall) and inner.name in ("arg_max", "arg_min") and not isinstance(agg, Alias):
                     out.update(self.arg_extreme(inner, rows, f, set(out)))
+                elif isinstance(inner, FuncCall) and inner.name == "percentilesw" and not isinstance(agg, Alias):
+                    pairs = self.weighted(inner, rows)
+                    for name, p_node in percentile_columns(inner):
+                        out[name] = _weighted_percentile(pairs, self.ev(p_node, _Env({})))
                 elif isinstance(inner, FuncCall) and inner.name == "percentiles" and not isinstance(agg, Alias):
-                    target = infer_name(inner.args[0], 1, grouping=True)
                     vals = sorted(v for v in (self.ev(inner.args[0], _Env(r)) for r in rows) if v is not None)
-                    for p_node in inner.args[1:]:
-                        p = self.ev(p_node, _Env({}))
-                        out[f"percentile_{target}_{str(p).replace('.', '_')}"] = _percentile(vals, p)
+                    for name, p_node in percentile_columns(inner):
+                        out[name] = _percentile(vals, self.ev(p_node, _Env({})))
                 else:
                     out[infer_name(agg, n)] = self.agg_expr(inner, rows)
             out_rows.append(out)
@@ -473,6 +476,18 @@ class _Run:
                 out[infer_name(a, 1, grouping=True)] = self.ev(a, _Env(best_row)) if best_row else None
         return out
 
+    def weighted(self, call: FuncCall, rows: list[dict[str, Any]]) -> list[tuple[Any, int]]:
+        """(value, weight) pairs for the weighted percentiles, sorted by value."""
+        pairs = []
+        for r in rows:
+            v, w = self.ev(call.args[0], _Env(r)), self.ev(call.args[1], _Env(r))
+            if v is None:
+                continue
+            if not isinstance(w, int) or isinstance(w, bool) or w < 1:
+                raise LabUnsupportedError(f"{call.name}() needs whole-number weights of 1 or more in the lab; got {w!r}")
+            pairs.append((v, w))
+        return sorted(pairs, key=lambda vw: vw[0])
+
     def agg_expr(self, node: Node, rows: list[dict[str, Any]]) -> Any:
         """Evaluate an expression containing aggregates over a group of rows."""
         overrides: dict[int, Any] = {}
@@ -502,7 +517,7 @@ class _Run:
             return len(where(0))
         if name in ("dcount", "count_distinct"):
             return len({_hashable(v) for v in values() if v is not None})  # "" counts, as in Kusto
-        if name == "dcountif":
+        if name in ("dcountif", "count_distinctif"):
             sub = where(1)
             return len({_hashable(self.ev(args[0], _Env(r))) for r in sub} - {_hashable(None)})
         if name == "sum":
@@ -572,6 +587,17 @@ class _Run:
                 p = self.ev(p_node, _Env({}))
                 ps.extend(p if isinstance(p, list) else [p])
             return [_percentile(vals, p) for p in ps]
+        if name == "percentilew":
+            return _weighted_percentile(self.weighted(call, rows), self.ev(args[2], _Env({})))
+        if name == "percentilesw_array":
+            pairs = self.weighted(call, rows)
+            ps = []
+            for p_node in args[2:]:
+                p = self.ev(p_node, _Env({}))
+                ps.extend(p if isinstance(p, list) else [p])
+            return [_weighted_percentile(pairs, p) for p in ps]
+        if name == "percentilesw":
+            raise LabUnsupportedError("percentilesw with an alias isn't supported in the lab; leave it unnamed")
         if name == "tdigest":
             return {"tdigest": sorted(non_null(values()))}
         if name == "tdigest_merge":
@@ -605,8 +631,9 @@ class _Run:
                 if v is not None:
                     return v
             return None
-        if name in ("stdevp", "variancep"):
-            vals = [float(v) for v in non_null(values())]
+        if name in ("stdevp", "variancep", "variancepif"):
+            src = where(1) if name == "variancepif" else rows
+            vals = [float(v) for v in non_null(self.ev(args[0], _Env(r)) for r in src)]
             if not vals:
                 return 0.0
             mean = sum(vals) / len(vals)
@@ -1470,6 +1497,19 @@ def _percentile(sorted_values: list[Any], p: float) -> Any:
         return None
     rank = max(1, math.ceil(p / 100 * len(sorted_values)))
     return sorted_values[min(rank, len(sorted_values)) - 1]
+
+
+def _weighted_percentile(pairs: list[tuple[Any, int]], p: float) -> Any:
+    """Nearest-rank percentile with each value repeated ``weight`` times, as Kusto defines it."""
+    if not pairs:
+        return None
+    rank = max(1, math.ceil(p / 100 * sum(w for _, w in pairs)))
+    seen = 0
+    for value, weight in pairs:
+        seen += weight
+        if seen >= rank:
+            return value
+    return pairs[-1][0]
 
 
 def _as_dynamic(value: Any) -> Any:
